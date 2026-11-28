@@ -20,6 +20,13 @@ class Vehicle:
     busy: list[tuple[datetime, datetime]] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class TripRequest:
+    id: str
+    start_time: datetime
+    seats_used: int
+
+
 def is_free(vehicle: Vehicle, start: datetime, end: datetime, buffer: timedelta) -> bool:
     """Свободен ли автобус в интервал [start, end] с учётом буфера."""
     for b_start, b_end in vehicle.busy:
@@ -29,10 +36,11 @@ def is_free(vehicle: Vehicle, start: datetime, end: datetime, buffer: timedelta)
 
 
 def assign_vehicles(
-    trips: list[Trip],
+    trips: list[Trip] | list[TripRequest],
     vehicles: list[Vehicle],
     trip_duration: timedelta = timedelta(minutes=40),
     buffer: timedelta = timedelta(minutes=15),
+    durations: dict[str, timedelta] | None = None,
 ) -> dict[str, str | None]:
     """
     Возвращает {trip_id: vehicle_id или None}.
@@ -41,7 +49,7 @@ def assign_vehicles(
     result: dict[str, str | None] = {}
     for trip in sorted(trips, key=lambda t: t.start_time):
         start = trip.start_time
-        end = start + trip_duration
+        end = start + (durations or {}).get(trip.id, trip_duration)
         candidates = [
             v for v in vehicles
             if v.capacity >= trip.seats_used and is_free(v, start, end, buffer)

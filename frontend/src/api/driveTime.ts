@@ -12,13 +12,15 @@ export function formatRoadDistance(meters: number) {
     : distanceFormat.format(meters / 1000) + " км";
 }
 
+export type RoadWaypoint = { longitude: number; latitude: number; name: string; offsetMeters: number };
+
 export type DrivingResult =
-  | { state: "found"; minutes: number; distanceMeters: number; geometry?: LineString }
+  | { state: "found"; minutes: number; distanceMeters: number; geometry?: LineString; waypoints?: [RoadWaypoint, RoadWaypoint] }
   | { state: "empty" | "error" };
 
 export async function getDrivingRoute(routeKey: string, signal: AbortSignal): Promise<DrivingResult> {
   const points = routeKey.split(";").map((point) => point.split(",").map(Number));
-  if (points.length !== 2 || points.some(([lat, lon], i) =>
+  if (points.length < 2 || points.some(([lat, lon], i) =>
     points[i].length !== 2 || !Number.isFinite(lat) || !Number.isFinite(lon) ||
     Math.abs(lat) > 90 || Math.abs(lon) > 180
   )) return { state: "error" };
@@ -28,7 +30,11 @@ export async function getDrivingRoute(routeKey: string, signal: AbortSignal): Pr
     const response = await fetch(ROUTE_API + coordinates + "?overview=full&geometries=geojson", {
       signal: AbortSignal.any([signal, AbortSignal.timeout(7000)]),
     });
-    const data = await response.json() as { code?: string; routes?: { distance: number; geometry?: LineString }[] };
+    const data = await response.json() as {
+      code?: string;
+      routes?: { distance: number; geometry?: LineString }[];
+      waypoints?: { name: string; location: [number, number]; distance: number }[];
+    };
     if (data.code === "NoRoute" || data.code === "NoSegment") return { state: "empty" };
     if (!response.ok) return { state: "error" };
     const route = data.routes?.[0];
@@ -39,7 +45,13 @@ export async function getDrivingRoute(routeKey: string, signal: AbortSignal): Pr
       return { state: "error" };
     }
     const minutes = Math.max(1, Math.round(distanceMeters / 1000 / AVERAGE_BUS_SPEED_KMH * 60));
-    return { state: "found", minutes, distanceMeters, geometry };
+    const routeWaypoints = (data.waypoints ?? []).map(({ location: [longitude, latitude], name, distance }) => ({
+      longitude, latitude, name, offsetMeters: distance,
+    }));
+    const start = routeWaypoints[0];
+    const end = routeWaypoints.at(-1);
+    const waypoints: [RoadWaypoint, RoadWaypoint] | undefined = start && end ? [start, end] : undefined;
+    return { state: "found", minutes, distanceMeters, geometry, waypoints };
   } catch {
     return { state: "error" };
   }

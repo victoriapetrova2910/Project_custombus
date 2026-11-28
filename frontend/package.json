@@ -7,9 +7,11 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@reduxjs/toolkit": "^2.15.0",
     "jsqr": "^1.4.0",
     "leaflet": "^1.9.4",
     "maplibre-gl": "^6.18.0",
@@ -17,6 +19,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-leaflet": "^5.0.0",
+    "react-redux": "^9.3.1",
     "react-router-dom": "^7.18.5"
   },
   "devDependencies": {
@@ -32,6 +35,7 @@
     "globals": "^17.13.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.72.1",
-    "vite": "^8.3.6"
+    "vite": "^8.3.6",
+    "vitest": "^5.1.2"
   }
 }

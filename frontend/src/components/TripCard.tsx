@@ -37,13 +37,11 @@ export default function TripCard({
 
           <div>
             <h2>Микроавтобус «По пути»</h2>
-            <p>Пример предложения транспорта</p>
+
           </div>
         </div>
 
-        <span className="ride-preview__badge">
-          Демо
-        </span>
+
       </div>
 
       <div className="ride-preview__metrics">
@@ -74,7 +72,7 @@ export default function TripCard({
 
       <div className="ride-preview__footer">
         <p>
-          Пример вместимости: {ride.availableSeats} мест
+          Свободно на участке: {ride.availableSeats} мест
         </p>
 
         <p>
@@ -92,7 +90,7 @@ export default function TripCard({
       </button>
 
       <p className="ride-preview__note">
-        Оценка рассчитана по длине маршрута и средней скорости {AVERAGE_BUS_SPEED_KMH} км/ч. Пробки, посадка и дополнительные заезды могут изменить время. Подача и места показаны на демоданных.
+        Оценка рассчитана по длине маршрута и средней скорости {AVERAGE_BUS_SPEED_KMH} км/ч. Пробки, посадка и дополнительные заезды могут изменить время. Время подачи расчётное, без данных GPS.
       </p>
     </article>
   );

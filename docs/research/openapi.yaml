@@ -1,304 +1,2976 @@
-openapi: 3.0.3
-info:
-  title: По пути — API предварительного бронирования
-  version: 1.0.0
-  description: |
-    Контракт, написанный по фактическому коду backend (FastAPI) из репозитория
-    victoriapetrova2910/Project_custombus. Всё, что помечено x-status: planned,
-    в коде ещё не реализовано и описано как план.
-servers:
-  - url: http://127.0.0.1:8000
-
-tags:
-  - name: Рейсы
-  - name: Бронирования
-  - name: Мои бронирования
-  - name: Оплата
-
-paths:
-  /api/v1/trips:
-    post:
-      tags: [Рейсы]
-      summary: Создать рейс
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/TripCreate' }
-      responses:
-        '201':
-          description: Рейс создан, available_seats = total_seats
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Trip' }
-        '422': { description: Ошибка валидации }
-
-  /api/v1/trips/{trip_id}:
-    get:
-      tags: [Рейсы]
-      summary: Получить рейс
-      parameters:
-        - { name: trip_id, in: path, required: true, schema: { type: integer } }
-      responses:
-        '200':
-          description: Рейс
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Trip' }
-        '404': { $ref: '#/components/responses/NotFound' }
-
-  /api/v1/preorders:
-    post:
-      tags: [Бронирования]
-      summary: Создать предзаказ и занять места
-      description: |
-        Места списываются атомарным UPDATE ... WHERE available_seats >= N.
-        Два одновременных запроса на последнее место не могут пройти оба.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/PreorderCreate' }
-      responses:
-        '201':
-          description: Предзаказ создан, статус pending
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Preorder' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-
-  /api/v1/preorders/{preorder_id}:
-    get:
-      tags: [Бронирования]
-      summary: Получить предзаказ
-      parameters:
-        - { name: preorder_id, in: path, required: true, schema: { type: integer } }
-      responses:
-        '200':
-          description: Предзаказ
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Preorder' }
-        '404': { $ref: '#/components/responses/NotFound' }
-
-  /api/v1/preorders/{preorder_id}/pay:
-    post:
-      tags: [Оплата]
-      summary: Оплатить предзаказ (быстрый путь, mock)
-      description: |
-        Создаёт платёж сразу в статусе paid и переводит предзаказ в confirmed.
-        ВНИМАНИЕ: сумма захардкожена (500). В интервью цена 75–200 руб.
-        Это расхождение нужно исправить.
-      parameters:
-        - { name: preorder_id, in: path, required: true, schema: { type: integer } }
-      responses:
-        '201':
-          description: Платёж создан и подтверждён
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Payment' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '404': { $ref: '#/components/responses/NotFound' }
-
-  /api/v1/preorders/{preorder_id}/cancel:
-    post:
-      tags: [Бронирования]
-      summary: Отменить предзаказ и вернуть места
-      description: |
-        Возвращает места в рейс. Сумму возврата сейчас НЕ считает:
-        правила возврата реализованы в algorithm/refund.py и ещё не подключены.
-      parameters:
-        - { name: preorder_id, in: path, required: true, schema: { type: integer } }
-      responses:
-        '200':
-          description: Предзаказ отменён
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Preorder' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-
-  /api/v1/my/preorders:
-    get:
-      tags: [Мои бронирования]
-      summary: Список предзаказов пользователя
-      parameters:
-        - name: user_id
-          in: query
-          required: true
-          schema: { type: integer }
-      responses:
-        '200':
-          description: Предзаказы, новые сверху
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/Preorder' }
-
-  /api/v1/payments:
-    post:
-      tags: [Оплата]
-      summary: Создать платёж в статусе pending (пошаговый путь)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/PaymentCreate' }
-      responses:
-        '201':
-          description: Платёж создан
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Payment' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-
-  /api/v1/payments/{payment_id}:
-    get:
-      tags: [Оплата]
-      summary: Получить платёж
-      parameters:
-        - { name: payment_id, in: path, required: true, schema: { type: integer } }
-      responses:
-        '200':
-          description: Платёж
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Payment' }
-        '404': { $ref: '#/components/responses/NotFound' }
-
-  /api/v1/payments/{payment_id}/confirm:
-    post:
-      tags: [Оплата]
-      summary: Подтвердить платёж (pending → paid, предзаказ → confirmed)
-      parameters:
-        - { name: payment_id, in: path, required: true, schema: { type: integer } }
-      responses:
-        '200':
-          description: Платёж подтверждён
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Payment' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '404': { $ref: '#/components/responses/NotFound' }
-
-  /api/v1/payments/{payment_id}/fail:
-    post:
-      tags: [Оплата]
-      summary: Отметить платёж неуспешным
-      parameters:
-        - { name: payment_id, in: path, required: true, schema: { type: integer } }
-      responses:
-        '200':
-          description: Платёж отмечен как failed
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Payment' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '404': { $ref: '#/components/responses/NotFound' }
-
-  /api/v1/stops:
-    get:
-      x-status: planned
-      tags: [Рейсы]
-      summary: Список остановок
-      responses:
-        '200': { description: Остановки }
-
-  /api/v1/preorders/search:
-    post:
-      x-status: planned
-      tags: [Бронирования]
-      summary: Поиск рейсов по остановкам и времени (план)
-      responses:
-        '200': { description: Найденные рейсы }
-
-components:
-  responses:
-    BadRequest:
-      description: Неверное действие для текущего статуса
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/Error' }
-    NotFound:
-      description: Не найдено
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/Error' }
-    Conflict:
-      description: Конфликт (мест нет, превышено число мест, платёж уже существует)
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/Error' }
-
-  schemas:
-    Error:
-      type: object
-      properties:
-        detail:
-          type: string
-          description: Текст ошибки на русском (так сейчас возвращает FastAPI)
-
-    TripCreate:
-      type: object
-      required: [departure_point, destination_point, departure_time, total_seats]
-      properties:
-        departure_point: { type: string, maxLength: 255 }
-        destination_point: { type: string, maxLength: 255 }
-        departure_time: { type: string, format: date-time }
-        total_seats: { type: integer, minimum: 1 }
-
-    Trip:
-      type: object
-      properties:
-        id: { type: integer }
-        departure_point: { type: string }
-        destination_point: { type: string }
-        departure_time: { type: string, format: date-time }
-        total_seats: { type: integer }
-        available_seats: { type: integer }
-
-    PreorderCreate:
-      type: object
-      required: [user_id, trip_id]
-      properties:
-        user_id: { type: integer, minimum: 1 }
-        trip_id: { type: integer, minimum: 1 }
-        seats_count: { type: integer, minimum: 1, default: 1 }
-
-    Preorder:
-      type: object
-      properties:
-        id: { type: integer }
-        user_id: { type: integer }
-        trip_id: { type: integer, nullable: true }
-        departure_point: { type: string }
-        destination_point: { type: string }
-        departure_time: { type: string, format: date-time }
-        seats_count: { type: integer }
-        status:
-          type: string
-          description: "pending, confirmed, cancelled (в коде статусы строками)"
-          enum: [pending, confirmed, cancelled]
-        created_at: { type: string, format: date-time }
-
-    PaymentCreate:
-      type: object
-      required: [preorder_id, amount]
-      properties:
-        preorder_id: { type: integer, minimum: 1 }
-        amount: { type: number, exclusiveMinimum: 0 }
-
-    Payment:
-      type: object
-      properties:
-        id: { type: integer }
-        preorder_id: { type: integer }
-        amount: { type: number }
-        status:
-          type: string
-          enum: [pending, paid, failed]
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "По пути",
+    "description": "Сервис предварительного бронирования поездок",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/auth/code": {
+      "post": {
+        "tags": [
+          "Аккаунт"
+        ],
+        "summary": "Request Code",
+        "operationId": "request_code_api_v1_auth_code_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/verify": {
+      "post": {
+        "tags": [
+          "Аккаунт"
+        ],
+        "summary": "Verify",
+        "operationId": "verify_api_v1_auth_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "Аккаунт"
+        ],
+        "summary": "Me",
+        "operationId": "me_api_v1_auth_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "Аккаунт"
+        ],
+        "summary": "Logout",
+        "operationId": "logout_api_v1_auth_logout_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rides/quote": {
+      "post": {
+        "tags": [
+          "Поездки по заявкам"
+        ],
+        "summary": "Quote",
+        "operationId": "quote_api_v1_rides_quote_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rides": {
+      "post": {
+        "tags": [
+          "Поездки по заявкам"
+        ],
+        "summary": "Book",
+        "operationId": "book_api_v1_rides_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RideBooking"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreorderResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/preorders": {
+      "post": {
+        "tags": [
+          "Бронирования"
+        ],
+        "summary": "Create Preorder",
+        "operationId": "create_preorder_api_v1_preorders_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreorderCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreorderResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/preorders/{preorder_id}/pay": {
+      "post": {
+        "tags": [
+          "Бронирования"
+        ],
+        "summary": "Pay Preorder",
+        "operationId": "pay_preorder_api_v1_preorders__preorder_id__pay_post",
+        "deprecated": true,
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "preorder_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Preorder Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/preorders/{preorder_id}": {
+      "get": {
+        "tags": [
+          "Бронирования"
+        ],
+        "summary": "Get Preorder",
+        "operationId": "get_preorder_api_v1_preorders__preorder_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "preorder_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Preorder Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreorderResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/preorders/{preorder_id}/cancel": {
+      "post": {
+        "tags": [
+          "Бронирования"
+        ],
+        "summary": "Cancel Preorder",
+        "operationId": "cancel_preorder_api_v1_preorders__preorder_id__cancel_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "preorder_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Preorder Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CancellationRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreorderResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/my/preorders": {
+      "get": {
+        "tags": [
+          "Мои бронирования"
+        ],
+        "summary": "Get My Preorders",
+        "operationId": "get_my_preorders_api_v1_my_preorders_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PreorderResponse"
+                  },
+                  "title": "Response Get My Preorders Api V1 My Preorders Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments": {
+      "post": {
+        "tags": [
+          "Оплата"
+        ],
+        "summary": "Create Payment",
+        "operationId": "create_payment_api_v1_payments_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/payments/{payment_id}": {
+      "get": {
+        "tags": [
+          "Оплата"
+        ],
+        "summary": "Get Payment",
+        "operationId": "get_payment_api_v1_payments__payment_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "payment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Payment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/{payment_id}/confirm": {
+      "post": {
+        "tags": [
+          "Оплата"
+        ],
+        "summary": "Confirm Payment",
+        "operationId": "confirm_payment_api_v1_payments__payment_id__confirm_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "payment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Payment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/{payment_id}/fail": {
+      "post": {
+        "tags": [
+          "Оплата"
+        ],
+        "summary": "Fail Payment",
+        "operationId": "fail_payment_api_v1_payments__payment_id__fail_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "payment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Payment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trips": {
+      "post": {
+        "tags": [
+          "Рейсы"
+        ],
+        "summary": "Create Trip",
+        "operationId": "create_trip_api_v1_trips_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TripCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Рейсы"
+        ],
+        "summary": "List Trips",
+        "operationId": "list_trips_api_v1_trips_get",
+        "parameters": [
+          {
+            "name": "from_stop_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Stop Id"
+            }
+          },
+          {
+            "name": "to_stop_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To Stop Id"
+            }
+          },
+          {
+            "name": "on_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "On Date"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "available_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Available Only"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TripResponse"
+                  },
+                  "title": "Response List Trips Api V1 Trips Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trips/{trip_id}": {
+      "get": {
+        "tags": [
+          "Рейсы"
+        ],
+        "summary": "Get Trip",
+        "operationId": "get_trip_api_v1_trips__trip_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Trip Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/preorders/search": {
+      "post": {
+        "tags": [
+          "Бронирования"
+        ],
+        "summary": "Search Trips",
+        "operationId": "search_trips_api_v1_preorders_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TripSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripSearchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stops": {
+      "get": {
+        "tags": [
+          "Остановки"
+        ],
+        "summary": "List Stops",
+        "operationId": "list_stops_api_v1_stops_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Поиск по части названия",
+              "title": "Q"
+            },
+            "description": "Поиск по части названия"
+          },
+          {
+            "name": "catalog_query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Искать также по коду остановки и округу",
+              "default": false,
+              "title": "Catalog Query"
+            },
+            "description": "Искать также по коду остановки и округу"
+          },
+          {
+            "name": "zone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Округ: НАО, ТАО, Сколково",
+              "title": "Zone"
+            },
+            "description": "Округ: НАО, ТАО, Сколково"
+          },
+          {
+            "name": "subzone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Часть названия подзоны",
+              "title": "Subzone"
+            },
+            "description": "Часть названия подзоны"
+          },
+          {
+            "name": "service_active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Только остановки в действующей зоне «По пути»",
+              "title": "Service Active"
+            },
+            "description": "Только остановки в действующей зоне «По пути»"
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "scheduled",
+                    "map"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
+            }
+          },
+          {
+            "name": "is_drt_hub",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Только ключевые хабы",
+              "title": "Is Drt Hub"
+            },
+            "description": "Только ключевые хабы"
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90,
+                  "minimum": -90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lat"
+            }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180,
+                  "minimum": -180
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lon"
+            }
+          },
+          {
+            "name": "radius_m",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 50000,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Радиус от точки (lat, lon), метры",
+              "title": "Radius M"
+            },
+            "description": "Радиус от точки (lat, lon), метры"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stops/{stop_id}": {
+      "get": {
+        "tags": [
+          "Остановки"
+        ],
+        "summary": "Get Stop",
+        "operationId": "get_stop_api_v1_stops__stop_id__get",
+        "parameters": [
+          {
+            "name": "stop_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Stop Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dispatcher/shift": {
+      "get": {
+        "tags": [
+          "Диспетчерская"
+        ],
+        "summary": "Get Shift",
+        "operationId": "get_shift_api_v1_dispatcher_shift_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "on_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "On Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dispatcher/plan": {
+      "post": {
+        "tags": [
+          "Диспетчерская"
+        ],
+        "summary": "Plan Shift",
+        "operationId": "plan_shift_api_v1_dispatcher_plan_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "on_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "On Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dispatcher/trips/{trip_id}/{action}": {
+      "post": {
+        "tags": [
+          "Диспетчерская"
+        ],
+        "summary": "Record Trip",
+        "operationId": "record_trip_api_v1_dispatcher_trips__trip_id___action__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Trip Id"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "start",
+                "finish"
+              ],
+              "type": "string",
+              "title": "Action"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dispatcher/preorders/{order_id}/{action}": {
+      "post": {
+        "tags": [
+          "Диспетчерская"
+        ],
+        "summary": "Record Passenger",
+        "operationId": "record_passenger_api_v1_dispatcher_preorders__order_id___action__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "board",
+                "no-show"
+              ],
+              "type": "string",
+              "title": "Action"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreorderResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dispatcher/tickets/board": {
+      "post": {
+        "tags": [
+          "Диспетчерская"
+        ],
+        "summary": "Board Ticket",
+        "operationId": "board_ticket_api_v1_dispatcher_tickets_board_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreorderResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/dispatcher/vehicles": {
+      "get": {
+        "tags": [
+          "Диспетчерская"
+        ],
+        "summary": "List Vehicles",
+        "operationId": "list_vehicles_api_v1_dispatcher_vehicles_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Trip Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dispatcher/assign": {
+      "post": {
+        "tags": [
+          "Диспетчерская"
+        ],
+        "summary": "Assign Vehicle",
+        "operationId": "assign_vehicle_api_v1_dispatcher_assign_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VehicleAssignment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/": {
+      "get": {
+        "summary": "Root",
+        "operationId": "root__get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health Check",
+        "operationId": "health_check_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CancellationRequest": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Reason",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "CancellationRequest"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "PaymentCreate": {
+        "properties": {
+          "preorder_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Preorder Id"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "preorder_id"
+        ],
+        "title": "PaymentCreate"
+      },
+      "PaymentResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "preorder_id": {
+            "type": "integer",
+            "title": "Preorder Id"
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "preorder_id",
+          "amount",
+          "status"
+        ],
+        "title": "PaymentResponse"
+      },
+      "PhoneRequest": {
+        "properties": {
+          "phone": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Phone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone"
+        ],
+        "title": "PhoneRequest"
+      },
+      "PreorderCreate": {
+        "properties": {
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "trip_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Trip Id"
+          },
+          "seats_count": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Seats Count",
+            "default": 1
+          },
+          "from_stop_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Stop Id"
+          },
+          "to_stop_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Stop Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trip_id"
+        ],
+        "title": "PreorderCreate"
+      },
+      "PreorderResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "integer",
+            "title": "User Id"
+          },
+          "trip_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Id"
+          },
+          "departure_point": {
+            "type": "string",
+            "title": "Departure Point"
+          },
+          "destination_point": {
+            "type": "string",
+            "title": "Destination Point"
+          },
+          "departure_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Departure Time"
+          },
+          "seats_count": {
+            "type": "integer",
+            "title": "Seats Count"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "from_stop_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Stop Id"
+          },
+          "to_stop_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Stop Id"
+          },
+          "price_per_seat": {
+            "type": "string",
+            "title": "Price Per Seat"
+          },
+          "total_price": {
+            "type": "string",
+            "title": "Total Price"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "boarded_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boarded At"
+          },
+          "no_show_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Show At"
+          },
+          "refund_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refund Amount"
+          },
+          "trip_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Status"
+          },
+          "arrival_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival Time"
+          },
+          "ticket_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Code"
+          },
+          "cancellation_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancellation Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "departure_point",
+          "destination_point",
+          "departure_time",
+          "seats_count",
+          "status",
+          "created_at",
+          "price_per_seat",
+          "total_price"
+        ],
+        "title": "PreorderResponse"
+      },
+      "RideBooking": {
+        "properties": {
+          "origin": {
+            "$ref": "#/components/schemas/RidePoint"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/RidePoint"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "now",
+              "scheduled"
+            ],
+            "title": "Mode",
+            "default": "scheduled"
+          },
+          "time_mode": {
+            "type": "string",
+            "enum": [
+              "departure",
+              "arrival"
+            ],
+            "title": "Time Mode",
+            "default": "departure"
+          },
+          "departure_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Departure Time"
+          },
+          "seats_count": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Seats Count",
+            "default": 1
+          },
+          "booking_key": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Booking Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "origin",
+          "destination",
+          "booking_key"
+        ],
+        "title": "RideBooking"
+      },
+      "RidePoint": {
+        "properties": {
+          "stop_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Id"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "latitude": {
+            "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Longitude"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "latitude",
+          "longitude"
+        ],
+        "title": "RidePoint"
+      },
+      "RideRequest": {
+        "properties": {
+          "origin": {
+            "$ref": "#/components/schemas/RidePoint"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/RidePoint"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "now",
+              "scheduled"
+            ],
+            "title": "Mode",
+            "default": "scheduled"
+          },
+          "time_mode": {
+            "type": "string",
+            "enum": [
+              "departure",
+              "arrival"
+            ],
+            "title": "Time Mode",
+            "default": "departure"
+          },
+          "departure_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Departure Time"
+          },
+          "seats_count": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Seats Count",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "required": [
+          "origin",
+          "destination"
+        ],
+        "title": "RideRequest"
+      },
+      "StopListResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StopResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "StopListResponse"
+      },
+      "StopResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "stop_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "latitude": {
+            "type": "number",
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude"
+          },
+          "zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone"
+          },
+          "subzone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subzone"
+          },
+          "service_active": {
+            "type": "boolean",
+            "title": "Service Active"
+          },
+          "is_drt_hub": {
+            "type": "boolean",
+            "title": "Is Drt Hub"
+          },
+          "transport_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transport Type"
+          },
+          "has_pavilion": {
+            "type": "boolean",
+            "title": "Has Pavilion"
+          },
+          "operating_org": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operating Org"
+          },
+          "electrification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Electrification"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "latitude",
+          "longitude",
+          "service_active",
+          "is_drt_hub",
+          "has_pavilion"
+        ],
+        "title": "StopResponse"
+      },
+      "StopShort": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "latitude": {
+            "type": "number",
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "latitude",
+          "longitude"
+        ],
+        "title": "StopShort"
+      },
+      "TicketCheck": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 10,
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "TicketCheck"
+      },
+      "TripCreate": {
+        "properties": {
+          "departure_point": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Departure Point"
+          },
+          "destination_point": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Point"
+          },
+          "departure_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Departure Time"
+          },
+          "total_seats": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Seats"
+          },
+          "vehicle_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Id"
+          },
+          "stops": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TripStopCreate"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stops"
+          }
+        },
+        "type": "object",
+        "title": "TripCreate",
+        "description": "Создание рейса.\n\nДва способа (старый формат продолжает работать):\n1) departure_point / destination_point строками (без остановок);\n2) список stops — тогда точки отправления/назначения и время берутся из него."
+      },
+      "TripDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "departure_point": {
+            "type": "string",
+            "title": "Departure Point"
+          },
+          "destination_point": {
+            "type": "string",
+            "title": "Destination Point"
+          },
+          "departure_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Departure Time"
+          },
+          "total_seats": {
+            "type": "integer",
+            "title": "Total Seats"
+          },
+          "available_seats": {
+            "type": "integer",
+            "title": "Available Seats"
+          },
+          "origin_stop_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Stop Id"
+          },
+          "destination_stop_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Stop Id"
+          },
+          "vehicle_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Id"
+          },
+          "arrival_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival Time"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "scheduled"
+          },
+          "actual_departure_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Departure Time"
+          },
+          "actual_arrival_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Arrival Time"
+          },
+          "total_fare": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Fare"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/TripStopResponse"
+            },
+            "type": "array",
+            "title": "Stops"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "departure_point",
+          "destination_point",
+          "departure_time",
+          "total_seats",
+          "available_seats"
+        ],
+        "title": "TripDetailResponse"
+      },
+      "TripResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "departure_point": {
+            "type": "string",
+            "title": "Departure Point"
+          },
+          "destination_point": {
+            "type": "string",
+            "title": "Destination Point"
+          },
+          "departure_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Departure Time"
+          },
+          "total_seats": {
+            "type": "integer",
+            "title": "Total Seats"
+          },
+          "available_seats": {
+            "type": "integer",
+            "title": "Available Seats"
+          },
+          "origin_stop_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Stop Id"
+          },
+          "destination_stop_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Stop Id"
+          },
+          "vehicle_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Id"
+          },
+          "arrival_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival Time"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "scheduled"
+          },
+          "actual_departure_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Departure Time"
+          },
+          "actual_arrival_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Arrival Time"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "departure_point",
+          "destination_point",
+          "departure_time",
+          "total_seats",
+          "available_seats"
+        ],
+        "title": "TripResponse"
+      },
+      "TripSearchItem": {
+        "properties": {
+          "trip_id": {
+            "type": "integer",
+            "title": "Trip Id"
+          },
+          "from_stop": {
+            "$ref": "#/components/schemas/StopShort"
+          },
+          "to_stop": {
+            "$ref": "#/components/schemas/StopShort"
+          },
+          "departure_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Departure Time"
+          },
+          "arrival_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Arrival Time"
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "title": "Duration Minutes"
+          },
+          "available_seats": {
+            "type": "integer",
+            "title": "Available Seats"
+          },
+          "price_per_seat": {
+            "type": "string",
+            "title": "Price Per Seat"
+          },
+          "total_price": {
+            "type": "string",
+            "title": "Total Price"
+          },
+          "vehicle_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trip_id",
+          "from_stop",
+          "to_stop",
+          "departure_time",
+          "arrival_time",
+          "duration_minutes",
+          "available_seats",
+          "price_per_seat",
+          "total_price"
+        ],
+        "title": "TripSearchItem"
+      },
+      "TripSearchRequest": {
+        "properties": {
+          "from_stop_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "From Stop Id"
+          },
+          "to_stop_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "To Stop Id"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "time": {
+            "type": "string",
+            "format": "time",
+            "title": "Time"
+          },
+          "seats_count": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Seats Count",
+            "default": 1
+          },
+          "time_mode": {
+            "type": "string",
+            "enum": [
+              "departure",
+              "arrival"
+            ],
+            "title": "Time Mode",
+            "default": "departure"
+          },
+          "time_window_minutes": {
+            "type": "integer",
+            "maximum": 240.0,
+            "minimum": 0.0,
+            "title": "Time Window Minutes",
+            "default": 30
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_stop_id",
+          "to_stop_id",
+          "date",
+          "time"
+        ],
+        "title": "TripSearchRequest",
+        "description": "Параметры поиска. Время посадки — на остановке отправления."
+      },
+      "TripSearchResponse": {
+        "properties": {
+          "requested_departure": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Departure"
+          },
+          "requested_arrival": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Arrival"
+          },
+          "seats_count": {
+            "type": "integer",
+            "title": "Seats Count"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TripSearchItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seats_count",
+          "total",
+          "items"
+        ],
+        "title": "TripSearchResponse"
+      },
+      "TripStopCreate": {
+        "properties": {
+          "stop_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Stop Id"
+          },
+          "arrival_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Arrival Time"
+          },
+          "departure_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Departure Time"
+          },
+          "fare_from_start": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Fare From Start",
+            "default": "0"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stop_id",
+          "arrival_time"
+        ],
+        "title": "TripStopCreate"
+      },
+      "TripStopResponse": {
+        "properties": {
+          "sequence": {
+            "type": "integer",
+            "title": "Sequence"
+          },
+          "stop": {
+            "$ref": "#/components/schemas/StopShort"
+          },
+          "arrival_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Arrival Time"
+          },
+          "departure_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Departure Time"
+          },
+          "fare_from_start": {
+            "type": "string",
+            "title": "Fare From Start"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sequence",
+          "stop",
+          "arrival_time",
+          "departure_time",
+          "fare_from_start"
+        ],
+        "title": "TripStopResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VehicleAssignment": {
+        "properties": {
+          "trip_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Trip Id"
+          },
+          "vehicle_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Vehicle Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trip_id",
+          "vehicle_id"
+        ],
+        "title": "VehicleAssignment"
+      },
+      "VerifyRequest": {
+        "properties": {
+          "challenge_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Challenge Id"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 4,
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "default": "Пассажир"
+          },
+          "consent": {
+            "type": "boolean",
+            "title": "Consent",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "challenge_id",
+          "code"
+        ],
+        "title": "VerifyRequest"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

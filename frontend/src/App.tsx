@@ -6,7 +6,6 @@ import {
   useLocation,
 } from "react-router-dom";
 
-import DemoAccountProvider from "./account/DemoAccountProvider";
 import { useDemoAccount } from "./account/useDemoAccount";
 import Header from "./components/Header";
 import AccountPage from "./pages/AccountPage";
@@ -37,7 +36,6 @@ function BookingRoute() {
 export default function App() {
   return (
     <BrowserRouter>
-      <DemoAccountProvider>
         <div className="app-shell">
           <Header />
 
@@ -53,7 +51,6 @@ export default function App() {
             <Route path="/dispatcher" element={<DispatcherAccess />} />
           </Routes>
         </div>
-      </DemoAccountProvider>
     </BrowserRouter>
   );
 }

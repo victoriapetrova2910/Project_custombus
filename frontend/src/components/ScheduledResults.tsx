@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { searchScheduledTrips, type TripSearchItem } from "../api/trips";
-import { isPointWithinCoverage } from "../mapCoverage";
+import { searchScheduledTrips, type TripSearchItem, type TripTimeMode } from "../api/trips";
 import SearchStatus from "./SearchStatus";
 
 type Props = {
@@ -8,9 +7,11 @@ type Props = {
   toStopId: number;
   date: string;
   time: string;
+  timeMode: TripTimeMode;
   passengers: number;
   activeTripId?: number;
   onShowRoute: (trip: TripSearchItem) => void;
+  onBook: (trip: TripSearchItem) => void;
 };
 
 type Result = { items: TripSearchItem[]; error?: string };
@@ -25,7 +26,7 @@ function formatPrice(price: string | number) {
 }
 
 export default function ScheduledResults({
-  fromStopId, toStopId, date, time, passengers, activeTripId, onShowRoute,
+  fromStopId, toStopId, date, time, timeMode, passengers, activeTripId, onShowRoute, onBook,
 }: Props) {
   const [result, setResult] = useState<Result | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -37,14 +38,11 @@ export default function ScheduledResults({
       to_stop_id: toStopId,
       date,
       time,
+      time_mode: timeMode,
       seats_count: passengers,
     }, controller.signal).then(
       ({ items }) => {
-        if (!controller.signal.aborted) {
-          setResult({ items: items.filter((trip) =>
-            isPointWithinCoverage(trip.from_stop) && isPointWithinCoverage(trip.to_stop)
-          ) });
-        }
+        if (!controller.signal.aborted) setResult({ items });
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
@@ -57,7 +55,7 @@ export default function ScheduledResults({
       },
     );
     return () => controller.abort();
-  }, [fromStopId, toStopId, date, time, passengers, attempt]);
+  }, [fromStopId, toStopId, date, time, timeMode, passengers, attempt]);
 
   if (result === null) return <SearchStatus state="loading" />;
   if (result.error) {
@@ -95,6 +93,10 @@ export default function ScheduledResults({
                 <strong>{formatDeparture(trip.departure_time)}</strong>
               </div>
               <div className="ride-preview__metric">
+                <span>Высадка</span>
+                <strong>{formatDeparture(trip.arrival_time)}</strong>
+              </div>
+              <div className="ride-preview__metric">
                 <span>В пути</span>
                 <strong>{trip.duration_minutes} мин</strong>
               </div>
@@ -115,10 +117,10 @@ export default function ScheduledResults({
             >
               Показать рейс на карте
             </button>
+            <button type="button" className="btn btn--primary" onClick={() => onBook(trip)}>Забронировать рейс</button>
           </article>
         ))}
       </div>
-      <p className="mode-hint">Оформление найденных рейсов пока недоступно.</p>
     </>
   );
 }

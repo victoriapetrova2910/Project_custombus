@@ -39,10 +39,6 @@ def main() -> None:
         if any(s is None for s in stops):
             raise SystemExit("Остановки не найдены. Сначала выполните: python import_stops.py")
 
-        if db.execute(select(Trip.id).where(Trip.origin_stop_id.is_not(None)).limit(1)).first():
-            print("Демо-рейсы уже созданы, ничего не делаю.")
-            return
-
         vehicles = []
         for plate, model, capacity in VEHICLES:
             vehicle = db.execute(select(Vehicle).where(Vehicle.plate_number == plate)).scalar_one_or_none()
@@ -60,6 +56,14 @@ def main() -> None:
             total_fare = LINE[-1][2]
             for n in range(TRIPS_PER_DIRECTION):
                 start = day + timedelta(minutes=INTERVAL_MIN * n)
+                origin, destination = line[0][0], line[-1][0]
+                existing = db.scalar(select(Trip.id).where(
+                    Trip.origin_stop_id == origin.id,
+                    Trip.destination_stop_id == destination.id,
+                    Trip.departure_time == start,
+                ).limit(1))
+                if existing is not None:
+                    continue
                 total_minutes = LINE[-1][1]
                 trip_stops = []
                 for stop, (_, minutes, fare) in line:
@@ -74,7 +78,10 @@ def main() -> None:
                 trip = create_trip(db, TripCreate(vehicle_id=vehicle.id, stops=trip_stops))
                 created.append(trip.id)
 
-        print(f"Создано автобусов: {len(vehicles)}, рейсов: {len(created)} (id {created[0]}–{created[-1]})")
+        if not created:
+            print("Демо-рейсы на эту дату уже есть.")
+            return
+        print(f"Доступно автобусов: {len(vehicles)}, рейсов: {len(created)} (id {created[0]}–{created[-1]})")
         print(f"Дата рейсов: {day.date()}, остановки: " + " -> ".join(n for n, _, _ in LINE))
 
 

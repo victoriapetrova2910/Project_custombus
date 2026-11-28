@@ -101,6 +101,22 @@ export function updateDemoOrder(userId: number, orderId: number, action: "pay" |
   return updated;
 }
 
+export function listStoredDemoOrders(): Preorder[] {
+  const orders: Preorder[] = [];
+  for (let index = 0; index < localStorage.length; index += 1) {
+    const key = localStorage.key(index);
+    if (!key?.startsWith(ordersPrefix)) continue;
+    const userId = Number(key.slice(ordersPrefix.length));
+    if (!Number.isSafeInteger(userId) || userId < 1) continue;
+    try {
+      orders.push(...readDemoOrders(userId));
+    } catch {
+      // A damaged demo profile should not prevent other orders from appearing.
+    }
+  }
+  return orders.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+}
+
 export function boardDemoTicket(value: string): Preorder {
   const code = value.trim().toUpperCase();
 

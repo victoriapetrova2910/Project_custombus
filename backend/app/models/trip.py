@@ -4,7 +4,8 @@ from datetime import datetime
 from decimal import Decimal
 from typing import List, Optional
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint, func
+from sqlalchemy import Boolean, BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -56,6 +57,10 @@ class Trip(Base):
     arrival_time: Mapped[Optional[datetime]] = mapped_column(DateTime)
     status: Mapped[str] = mapped_column(String(20), server_default="scheduled")
     created_at: Mapped[Optional[datetime]] = mapped_column(DateTime, server_default=func.now())
+    generated_from_requests: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    booking_groups: Mapped[list[list[int]]] = mapped_column(JSONB, server_default="[]")
+    actual_departure_time: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    actual_arrival_time: Mapped[Optional[datetime]] = mapped_column(DateTime)
     trip_stops: Mapped[List["TripStop"]] = relationship(
         back_populates="trip",
         order_by="TripStop.stop_sequence",

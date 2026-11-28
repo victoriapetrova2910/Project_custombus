@@ -1,7 +1,12 @@
 
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.auth import router as auth_router
+from app.api.rides import router as rides_router
+from app.api.dispatcher import router as dispatcher_router
 from app.api.preorders import router as preorders_router
 from app.api.preorders import my_router
 
@@ -19,17 +24,23 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
+    allow_origins=[
+        origin.strip() for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if origin.strip()
+    ],
     allow_origin_regex=r"http://(?:localhost|127\.0\.0\.1):(?:5173|4173)",
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
+app.include_router(auth_router)
+app.include_router(rides_router)
 app.include_router(preorders_router)
 app.include_router(my_router)
 app.include_router(payments_router)
 app.include_router(trips_router)
 app.include_router(search_router)
 app.include_router(stops_router)
+app.include_router(dispatcher_router)
 
 @app.get("/")
 def root():

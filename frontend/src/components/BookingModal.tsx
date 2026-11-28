@@ -1,12 +1,16 @@
+import { useAppDispatch } from "../store/hooks";
+import { updateBooking } from "../store/bookingsSlice";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import type { Preorder } from "../api/preorders";
-import { createDemoOrder } from "../account/demoOrders";
+import { createPreorder, type Preorder } from "../api/preorders";
+import { bookRide, type RideRequest } from "../api/rides";
 import PaymentForm from "./PaymentForm";
 import QrTicket from "./QrTicket";
 
 export type BookingRideData = {
   tripId: number;
+  request?: RideRequest;
+  segment?: { fromStopId: number; toStopId: number };
   from: string;
   to: string;
   departureTime?: string;
@@ -27,14 +31,18 @@ type Step = "details" | "payment" | "success";
 
 export default function BookingModal({ ride, userId, onClose }: BookingModalProps) {
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
+  const [bookingKey] = useState(() => crypto.randomUUID());
   const [step, setStep] = useState<Step>("details");
   const [passengers, setPassengers] = useState(ride.passengers || 1);
   const [preorder, setPreorder] = useState<Preorder | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const total = ride.pricePerSeat * passengers;
 
-  function proceedToPayment() {
+  async function proceedToPayment() {
+    if (busy) return;
     setError("");
 
     if (!Number.isInteger(passengers) || passengers < 1 || passengers > ride.availableSeats) {
@@ -42,27 +50,26 @@ export default function BookingModal({ ride, userId, onClose }: BookingModalProp
       return;
     }
 
+    setBusy(true);
     try {
-      const order = createDemoOrder({
-        user_id: userId,
-        trip_id: ride.tripId,
-        seats_count: passengers,
-        departure_point: ride.from,
-        destination_point: ride.to,
-        departure_time:
-          ride.departureTime ??
-          new Date(Date.now() + ride.pickupMinutes * 60_000).toISOString(),
-        price_per_seat: ride.pricePerSeat,
-      });
+      const order = ride.segment ? await createPreorder({
+        user_id: userId, trip_id: ride.tripId, seats_count: passengers,
+        from_stop_id: ride.segment.fromStopId, to_stop_id: ride.segment.toStopId,
+      }) : ride.request ? await bookRide({ ...ride.request, seats_count: passengers }, bookingKey)
+        : await Promise.reject(new Error("Выберите точки поездки на карте или рейс из результатов поиска."));
 
+      dispatch(updateBooking(order));
       setPreorder(order);
       setStep("payment");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Не удалось оформить демо-заказ.");
+      setError(cause instanceof Error ? cause.message : "Не удалось оформить заказ.");
+    } finally {
+      setBusy(false);
     }
   }
 
   function paymentSucceeded(order: Preorder) {
+    if (order.source === "server") dispatch(updateBooking(order));
     setPreorder(order);
     setStep("success");
   }
@@ -73,7 +80,7 @@ export default function BookingModal({ ride, userId, onClose }: BookingModalProp
         className="modal-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="Демо-бронирование поездки"
+        aria-label="Бронирование поездки"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
           if (event.key === "Escape") onClose();
@@ -91,7 +98,7 @@ export default function BookingModal({ ride, userId, onClose }: BookingModalProp
         {step === "details" && (
           <div className="booking-modal-body">
             <div className="modal-header">
-              <span className="eyebrow">Демо-бронирование</span>
+              <span className="eyebrow">Бронирование</span>
               <h2>Подтверждение заказа</h2>
             </div>
 
@@ -156,7 +163,7 @@ export default function BookingModal({ ride, userId, onClose }: BookingModalProp
               </div>
 
               <small className="counter-hint">
-                Доступно мест в демо: {ride.availableSeats}
+                Доступно мест: {ride.availableSeats}
               </small>
             </div>
 
@@ -167,7 +174,7 @@ export default function BookingModal({ ride, userId, onClose }: BookingModalProp
               </div>
 
               <div className="price-calculation-row__total">
-                <span>Итого в демо</span>
+                <span>Итого</span>
                 <strong>{total.toLocaleString("ru-RU")} ₽</strong>
               </div>
             </div>
@@ -178,7 +185,7 @@ export default function BookingModal({ ride, userId, onClose }: BookingModalProp
               <button type="button" className="btn btn--secondary" onClick={onClose}>
                 Отмена
               </button>
-              <button type="button" className="btn btn--primary" onClick={proceedToPayment}>
+              <button type="button" className="btn btn--primary" disabled={busy} onClick={proceedToPayment}>
                 Перейти к оплате
               </button>
             </div>
@@ -190,7 +197,8 @@ export default function BookingModal({ ride, userId, onClose }: BookingModalProp
             <PaymentForm
               userId={userId}
               preorderId={preorder.id}
-              amount={total}
+              amount={preorder.total_price ?? total}
+              server={preorder.source === "server"}
               onSuccess={paymentSucceeded}
               onCancel={onClose}
             />
@@ -199,8 +207,8 @@ export default function BookingModal({ ride, userId, onClose }: BookingModalProp
 
         {step === "success" && preorder && (
           <div className="booking-success-view">
-            <span className="eyebrow">Демонстрационный режим</span>
-            <h2>Демо-заказ подтверждён</h2>
+            <span className="eyebrow">Заказ оформлен</span>
+            <h2>Поездка подтверждена</h2>
 
             <p className="order-id-highlight">
               Номер бронирования: <strong>#{preorder.id}</strong>
@@ -216,16 +224,16 @@ export default function BookingModal({ ride, userId, onClose }: BookingModalProp
                 <strong>{preorder.seats_count}</strong>
               </div>
               <div className="summary-row">
-                <span>Сумма в демо</span>
+                <span>Стоимость</span>
                 <strong>{total.toLocaleString("ru-RU")} ₽</strong>
               </div>
             </div>
 
             <QrTicket order={preorder} />
-
             <p className="success-hint">
-              Заказ сохранён в этом браузере. Место в автобусе не резервируется,
-              деньги не списываются.
+              {preorder.source === "server"
+                ? "Места зарезервированы. Оплата тестовая."
+                : "Заказ сохранён в этом браузере. Место в автобусе не резервируется, деньги не списываются."}
             </p>
 
             <div className="modal-actions">

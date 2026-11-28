@@ -1,7 +1,9 @@
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { updateBooking, fetchBookings, selectBookings } from "../store/bookingsSlice";
 import { FARE_PER_PASSENGER } from "../fare";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import type { Preorder } from "../api/preorders";
+import { cancelPreorder, type Preorder } from "../api/preorders";
 import type { DemoProfile } from "../account/demoProfiles";
 import { readDemoOrders, updateDemoOrder } from "../account/demoOrders";
 import { useDemoAccount } from "../account/useDemoAccount";
@@ -35,11 +37,11 @@ function total(trip: Preorder) {
 }
 
 function getStatus(trip: Preorder, now: number) {
-  if (trip.status === "confirmed" && Date.parse(trip.departure_time) <= now) {
+  if (trip.status === "confirmed" && (trip.source === "server" ? trip.trip_status === "completed" : Date.parse(trip.departure_time) <= now)) {
     return "completed";
   }
 
-  return trip.status;
+  return trip.trip_status === "cancelled" ? "cancelled" : trip.status;
 }
 
 function calculateRefund(trip: Preorder, now: number) {
@@ -98,7 +100,7 @@ export default function MyTripsPage() {
       <section className="account-card" aria-labelledby="account-heading">
         <span className="eyebrow">Личный кабинет пассажира</span>
         <h1 id="account-heading">Мои поездки</h1>
-        <p>Войдите, чтобы посмотреть свои демо-заказы.</p>
+        <p>Войдите, чтобы открыть свои заказы и билеты.</p>
 
         <div className="account-actions">
           <Link to="/login" state={intent} className="btn btn--primary">
@@ -121,9 +123,21 @@ function DemoTrips({
   onSignOut: () => void;
 }) {
   const [history, setHistory] = useState(() => loadTrips(profile.id));
+  const dispatch = useAppDispatch();
+  const bookings = useAppSelector(selectBookings);
+  const serverTrips = bookings.ownerId === profile.id ? bookings.items : [];
+  const serverError = bookings.ownerId === profile.id ? bookings.error : null;
+  const [cancelBusy, setCancelBusy] = useState(false);
   const [filter, setFilter] = useState<TripFilter>("upcoming");
-  const [dialog, setDialog] = useState<TripDialog | null>(null);
+  const [dialogSelection, setDialog] = useState<TripDialog | null>(null);
+  const dialog = dialogSelection ? {
+    ...dialogSelection,
+    trip: dialogSelection.trip.source === "server"
+      ? serverTrips.find((trip) => trip.id === dialogSelection.trip.id) ?? dialogSelection.trip
+      : dialogSelection.trip,
+  } : null;
   const [dialogError, setDialogError] = useState("");
+  const [cancelReason, setCancelReason] = useState("");
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -134,7 +148,7 @@ function DemoTrips({
       const fresh = loadTrips(profile.id);
       setHistory(fresh);
       setDialog((current) => {
-        if (!current) return null;
+        if (!current || current.trip.source === "server") return current;
         const trip = fresh.trips.find((item) => item.id === current.trip.id);
         return trip ? { ...current, trip } : null;
       });
@@ -147,7 +161,20 @@ function DemoTrips({
     };
   }, [profile.id]);
 
-  const visibleTrips = history.trips.filter((trip) => {
+  useEffect(() => {
+    function refresh() {
+      void dispatch(fetchBookings(profile.id));
+    }
+    refresh();
+    const timer = window.setInterval(refresh, 10000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [dispatch, profile.id]);
+
+  const visibleTrips = [...serverTrips, ...history.trips].filter((trip) => {
     const status = getStatus(trip, now);
 
     if (filter === "all") return true;
@@ -155,18 +182,22 @@ function DemoTrips({
       return status === filter;
     }
 
-    return (
-      (status === "pending" || status === "confirmed") &&
-      Date.parse(trip.departure_time) > now
-    );
+    return (status === "pending" || status === "confirmed") &&
+      (Date.parse(trip.departure_time) > now || trip.trip_status === "in_progress");
   });
 
   function openDialog(kind: TripDialog["kind"], trip: Preorder) {
     setDialogError("");
+    setCancelReason("");
     setDialog({ kind, trip });
   }
 
   function saveUpdatedTrip(updated: Preorder) {
+    if (updated.source === "server") {
+      dispatch(updateBooking(updated));
+      setDialog(null);
+      return;
+    }
     setHistory((current) => ({
       ...current,
       trips: current.trips.map((trip) =>
@@ -176,20 +207,27 @@ function DemoTrips({
     setDialog(null);
   }
 
-  function confirmCancel() {
-    if (!dialog) return;
-
+  async function confirmCancel() {
+    if (!dialog || cancelBusy) return;
+    setCancelBusy(true);
     try {
-      saveUpdatedTrip(updateDemoOrder(profile.id, dialog.trip.id, "cancel"));
+      saveUpdatedTrip(dialog.trip.source === "server"
+        ? await cancelPreorder(dialog.trip.id, cancelReason)
+        : updateDemoOrder(profile.id, dialog.trip.id, "cancel"));
     } catch (error) {
       setDialogError(
         error instanceof Error ? error.message : "Не удалось отменить заказ."
       );
+    } finally {
+      setCancelBusy(false);
     }
   }
 
   function statusBadge(trip: Preorder) {
-    if (trip.demo_boarded_at) {
+    if (trip.no_show_at) {
+      return <span className="status-badge status-badge--cancelled">Неявка</span>;
+    }
+    if (trip.demo_boarded_at || trip.boarded_at) {
       return <span className="status-badge status-badge--confirmed">Посадка отмечена</span>;
     }
     const status = statuses[getStatus(trip, now)];
@@ -206,9 +244,9 @@ function DemoTrips({
       <div className="my-trips-container">
         <header className="my-trips-header">
           <div>
-            <span className="eyebrow">Демонстрационный режим</span>
+            <span className="eyebrow">Личный кабинет</span>
             <h1>Мои поездки</h1>
-            <p>{profile.name} · Демо-заказы в этом браузере</p>
+            <p>{profile.name} · Ваши поездки</p>
           </div>
 
           <div className="account-actions">
@@ -234,11 +272,12 @@ function DemoTrips({
               className={`tab-btn${filter === id ? " tab-btn--active" : ""}`}
               onClick={() => setFilter(id)}
             >
-              {id === "all" ? `${label} (${history.trips.length})` : label}
+              {id === "all" ? `${label} (${history.trips.length + serverTrips.length})` : label}
             </button>
           ))}
         </div>
 
+        {serverError && <p role="status">{serverError}</p>}
         {history.error ? (
           <div className="alert-box alert-box--error" role="alert">
             <p>{history.error}</p>
@@ -261,10 +300,10 @@ function DemoTrips({
           <div className="trips-list">
             {visibleTrips.map((trip) => {
               const isFuture = Date.parse(trip.departure_time) > now;
-              const canCancel = isFuture && !trip.demo_boarded_at && ["pending", "confirmed"].includes(trip.status);
+              const canCancel = isFuture && !trip.demo_boarded_at && !trip.boarded_at && !trip.no_show_at && ["pending", "confirmed"].includes(trip.status);
 
               return (
-                <article className="trip-order-card" key={trip.id}>
+                <article className="trip-order-card" key={(trip.source ?? "demo") + ":" + trip.id}>
                   <div className="trip-order-card__header">
                     <div className="order-number">
                       <strong>Заказ #{trip.id}</strong>
@@ -308,13 +347,14 @@ function DemoTrips({
                     </div>
                   </div>
 
+                  {trip.arrival_time && <p>Расчётное прибытие · {dateTime.format(new Date(trip.arrival_time))}</p>}
                   <div className="trip-order-card__actions">
                     <button
                       type="button"
                       className="btn btn--text"
                       onClick={() => openDialog("details", trip)}
                     >
-                      {isFuture && trip.status === "confirmed" && trip.demo_ticket_code && !trip.demo_boarded_at ? "QR-билет" : "Подробнее"}
+                      {isFuture && trip.status === "confirmed" && (trip.ticket_code || trip.demo_ticket_code) && !trip.demo_boarded_at && !trip.boarded_at ? "QR-билет" : "Подробнее"}
                     </button>
 
                     {isFuture && trip.status === "pending" && (
@@ -355,13 +395,14 @@ function DemoTrips({
               className="modal-dialog"
               role="dialog"
               aria-modal="true"
-              aria-label={`Демо-заказ ${dialog.trip.id}`}
+              aria-label={`Заказ ${dialog.trip.id}`}
               onClick={(event) => event.stopPropagation()}
             >
               {dialog.kind === "pay" ? (
                 <PaymentForm
                   userId={profile.id}
                   preorderId={dialog.trip.id}
+                  server={dialog.trip.source === "server"}
                   amount={total(dialog.trip)}
                   onSuccess={saveUpdatedTrip}
                   onCancel={() => setDialog(null)}
@@ -374,12 +415,26 @@ function DemoTrips({
 
                   <p>{dialog.trip.departure_point} → {dialog.trip.destination_point}</p>
 
+                  <label className="account-field">
+                    Причина отмены
+                    <select value={cancelReason} onChange={(event) => setCancelReason(event.target.value)}>
+                      <option value="">Не указывать</option>
+                      <option>Изменились планы</option>
+                      <option>Слишком долго ждать</option>
+                      <option>Не подходит время прибытия</option>
+                      <option>Автобус не приехал</option>
+                      <option>Другое</option>
+                    </select>
+                  </label>
                   <div className="refund-card">
-                    <p>
-                      Расчётный возврат в демо —{" "}
-                      <strong>{calculateRefund(dialog.trip, now).amount} ₽</strong>
-                    </p>
-                    <small>{calculateRefund(dialog.trip, now).note}</small>
+                    {dialog.trip.source === "server" ? (
+                      <p>Сервис рассчитает тестовый возврат при отмене и покажет сумму в деталях заказа.</p>
+                    ) : (
+                      <>
+                        <p>Расчётный возврат в демо — <strong>{calculateRefund(dialog.trip, now).amount} ₽</strong></p>
+                        <small>{calculateRefund(dialog.trip, now).note}</small>
+                      </>
+                    )}
                   </div>
 
                   {dialogError && (
@@ -399,7 +454,7 @@ function DemoTrips({
                     <button
                       type="button"
                       className="btn btn--danger"
-                      onClick={confirmCancel}
+                      disabled={cancelBusy} onClick={confirmCancel}
                     >
                       Подтвердить отмену
                     </button>
@@ -448,6 +503,13 @@ function DemoTrips({
                       </div>
                     )}
 
+                    {dialog.trip.refund_amount !== undefined && (
+                      <div className="detail-row">
+                        <span>Тестовый возврат</span>
+                        <strong>{dialog.trip.refund_amount} ₽</strong>
+                      </div>
+                    )}
+
                     {dialog.trip.cancelled_at && (
                       <div className="detail-row">
                         <span>Отменён</span>
@@ -456,7 +518,7 @@ function DemoTrips({
                     )}
                   </div>
 
-                  {Date.parse(dialog.trip.departure_time) > now && <QrTicket order={dialog.trip} />}
+                  {(Date.parse(dialog.trip.departure_time) > now || dialog.trip.trip_status === "in_progress") && <QrTicket order={dialog.trip} />}
 
                   <div className="modal-actions">
                     <button

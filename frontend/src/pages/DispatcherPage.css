@@ -1,0 +1,308 @@
+.dispatcher-page.dispatcher-console {
+  --console-bg: #f2f5f9;
+  --console-panel: #fff;
+  --console-border: #dce4ef;
+  --console-text: #223b63;
+  --console-muted: #526782;
+  --console-accent: #234b83;
+  --console-active: #fff1bb;
+  min-height: calc(100dvh - 110px);
+  background: var(--console-bg);
+  color: var(--console-text);
+  padding: 0;
+  font-size: 0.9375rem;
+}
+
+.dispatcher-console [hidden] { display: none !important; }
+
+.console-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-height: inherit;
+}
+
+.console-sidebar {
+  background: var(--console-panel);
+  border-right: 1px solid var(--console-border);
+  padding: 24px 14px;
+}
+
+.console-sidebar p {
+  margin: 0 10px 12px;
+  color: var(--console-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.console-sidebar nav { display: grid; gap: 4px; }
+
+.console-sidebar button {
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--console-muted);
+  padding: 11px 12px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.console-sidebar button:hover,
+.console-sidebar button[aria-current] {
+  background: var(--console-active);
+  color: var(--console-accent);
+}
+
+.console-sidebar button[aria-current] { font-weight: 700; }
+
+.console-content {
+  min-width: 0;
+  padding: clamp(16px, 3vw, 40px);
+}
+
+.console-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.console-toolbar h1 {
+  margin: 0;
+  color: var(--console-text);
+  font-size: clamp(1.65rem, 3vw, 2.15rem);
+}
+
+.dispatcher-console .shift-actions { align-items: end; }
+.dispatcher-console .shift-actions .form-field { margin: 0; }
+
+.console-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+  color: var(--console-muted);
+}
+
+.console-title p {
+  margin: 4px 0 0;
+  color: var(--console-muted);
+}
+
+.console-sidebar .console-sign-out {
+  margin: 24px 0 0;
+}
+
+.console-summary button {
+  flex: 1 1 140px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--console-border);
+  border-radius: 8px;
+  background: var(--console-panel);
+  color: var(--console-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.console-summary button:hover,
+.console-summary button[aria-pressed="true"] {
+  border-color: #e2c45e;
+  background: #fff8e0;
+}
+
+.console-summary strong { margin-left: 6px; color: var(--console-text); }
+
+.console-alert,
+.console-notice {
+  padding: 12px 14px;
+  margin: 0 0 16px;
+  border: 1px solid #eed28b;
+  border-radius: 8px;
+  background: #fff5dc;
+  color: #77460f;
+}
+
+.console-notice {
+  border-color: #c6d9ef;
+  background: #eef5ff;
+  color: #294e78;
+}
+
+.dispatcher-console .dispatcher-section {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.dispatcher-console .table-card__header {
+  margin-bottom: 12px;
+  gap: 12px;
+}
+
+.dispatcher-console .table-card__header h2,
+.dispatcher-console .console-boarding h2,
+.dispatcher-console .chart-header h3 {
+  color: var(--console-text);
+  font-size: 1rem;
+}
+
+.dispatcher-console :is(.table-card__header p, .chart-header p, .shift-updated, .legend-item, .demand-bar-label, .demand-bar-val, .bar-tag, .cat-count, .refund-rule-hint, .kpi-card dt, .kpi-card .kpi-card__detail) {
+  color: var(--console-muted);
+}
+
+.dispatcher-console :is(.table-responsive, .dashboard-chart-card, .kpi-card, .table-card, details, .console-boarding > .account-actions) {
+  background: var(--console-panel);
+  border: 1px solid var(--console-border);
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+.dispatcher-console :is(.table-card, details, .console-boarding > .account-actions) {
+  margin-top: 14px;
+  padding: 14px;
+}
+
+.dispatcher-console details summary { cursor: pointer; color: var(--console-accent); }
+.dispatcher-console details p { color: var(--console-muted); }
+
+.dispatcher-console .trips-table {
+  min-width: 810px;
+  font-size: 0.875rem;
+  color: var(--console-text);
+}
+
+.dispatcher-console .trips-table th,
+.dispatcher-console .trips-table td {
+  padding: 11px 13px;
+  border-color: var(--console-border);
+}
+
+.dispatcher-console .trips-table th {
+  background: #f5f7fa;
+  color: var(--console-muted);
+  white-space: nowrap;
+}
+
+.dispatcher-console .trips-table td { color: var(--console-text); }
+
+.dispatcher-console .trips-table tr:last-child td { border-bottom: 0; }
+.dispatcher-console .trips-table tbody tr:hover { background: #f5f7fa; }
+.dispatcher-console .trips-table__empty { color: var(--console-muted); }
+.dispatcher-console .route-cell { color: var(--console-text); }
+.dispatcher-console .route-cell div { color: var(--console-muted); font-size: 0.8rem; }
+.dispatcher-console .load-cell { min-width: 95px; }
+
+.dispatcher-console :is(.load-mini-bar, .demand-bar-track, .bar-track, .cancellation-progress-stacked) {
+  background: #e5ecf5;
+}
+
+.dispatcher-console .load-mini-fill { background: #4677be; }
+
+.dispatcher-console :is(.bus-number-badge, .status-badge) {
+  border: none;
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: #ecf1f7;
+  color: #344b69;
+  white-space: nowrap;
+}
+
+.dispatcher-console .status-badge--confirmed { background: #e2f5ec; color: #176448; }
+.dispatcher-console .status-badge--unassigned { background: #fff0d0; color: #77460f; }
+.dispatcher-console .status-badge--cancelled { background: #fae8ec; color: #982946; }
+
+.dispatcher-console :is(input, select, .btn) {
+  min-height: 36px;
+  border: 1px solid var(--console-border);
+  border-radius: 7px;
+  background: var(--console-bg);
+  color: var(--console-text);
+  padding: 7px 10px;
+  font: inherit;
+  box-shadow: none;
+}
+
+.dispatcher-console .btn--primary {
+  background: #ffda44;
+  border-color: #ecc73a;
+  color: var(--console-text);
+}
+
+.dispatcher-console .btn:hover:not(:disabled) {
+  background: var(--console-active);
+  color: var(--console-text);
+}
+
+.dispatcher-console :is(a, button, input, select, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--console-accent);
+  outline-offset: 2px;
+}
+
+.dispatcher-console :is(.form-field span, .account-field span, .bar-percent, .zone-info, .cancellation-item__header, .kpi-card dd) {
+  color: var(--console-text);
+}
+
+.dispatcher-console .zone-info strong { color: var(--console-text); }
+.dispatcher-console .zone-info small { color: var(--console-muted); }
+.dispatcher-console .boarding-success { color: #176448; }
+.dispatcher-console .account-error { color: #982946; }
+.dispatcher-console .kpi-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr));
+  gap: 10px;
+}
+.dispatcher-console .kpi-card { padding: 12px; }
+.dispatcher-console .charts-grid { gap: 12px; }
+.dispatcher-console .dashboard-chart-card { min-width: 0; padding: 16px; }
+.dispatcher-console .shift-chart-empty { background: #f5f7fa; color: var(--console-muted); }
+.dispatcher-console .shift-color-server { background: #4677be; }
+
+@media (max-width: 1100px) {
+  .dispatcher-console .charts-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 740px) {
+  .console-layout { grid-template-columns: minmax(0, 1fr); }
+  .console-sidebar { padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--console-border); }
+  .console-sidebar p { display: none; }
+  .console-sidebar nav { display: flex; overflow-x: auto; }
+  .console-sidebar button { white-space: nowrap; }
+  .console-sidebar .console-sign-out { margin-top: 4px; }
+  .dispatcher-console .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+}
+
+.console-route-link {
+  border: 0;
+  background: none;
+  color: var(--console-accent);
+  text-align: left;
+  padding: 2px 0;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.console-itinerary { margin-top: 22px; }
+.console-itinerary h2 { font-size: 1.125rem; margin-bottom: 6px; }
+.console-itinerary p { color: var(--console-muted); margin: 0 0 12px; }
+.dispatcher-console .console-itinerary .trips-table { min-width: 560px; }
+.console-itinerary .service-map--embedded {
+  height: clamp(230px, 38vh, 360px);
+  min-height: 0;
+  margin-bottom: 12px;
+}
+.console-itinerary .service-map__canvas { height: 100%; min-height: 0; }
+.console-itinerary .console-map-status {
+  top: 12px;
+  left: 12px;
+  max-width: calc(100% - 72px);
+  padding: 8px 12px;
+  font-size: 0.875rem;
+}
