@@ -1,6 +1,6 @@
 from datetime import date, datetime, time
 from decimal import Decimal
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -73,6 +73,8 @@ class TripResponse(BaseModel):
     vehicle_id: Optional[int] = None
     arrival_time: Optional[datetime] = None
     status: str = "scheduled"
+    actual_departure_time: Optional[datetime] = None
+    actual_arrival_time: Optional[datetime] = None
 
 
 class TripStopResponse(BaseModel):
@@ -96,6 +98,7 @@ class TripSearchRequest(BaseModel):
     date: date
     time: time
     seats_count: int = Field(default=1, ge=1, le=10)
+    time_mode: Literal["departure", "arrival"] = "departure"
     time_window_minutes: int = Field(default=30, ge=0, le=240)
 
     @model_validator(mode="after")
@@ -121,7 +124,8 @@ class TripSearchItem(BaseModel):
 
 
 class TripSearchResponse(BaseModel):
-    requested_departure: datetime
+    requested_departure: Optional[datetime] = None
+    requested_arrival: Optional[datetime] = None
     seats_count: int
     total: int
     items: List[TripSearchItem]

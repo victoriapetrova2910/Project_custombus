@@ -57,3 +57,16 @@ def refund_amount(
     """Сумма возврата в рублях, округлённая до копеек."""
     ratio = refund_ratio(paid_at, departure_at, cancelled_at, policy)
     return (price * ratio).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def passenger_refund(
+    price: Decimal, assigned_at: datetime, departure_at: datetime, cancelled_at: datetime
+) -> Decimal:
+    """Возврат при отмене пассажиром по регламенту проекта."""
+    if cancelled_at >= departure_at:
+        return Decimal("0.00")
+    if departure_at - cancelled_at >= timedelta(minutes=15) or (
+        timedelta(0) <= cancelled_at - assigned_at <= timedelta(minutes=2)
+    ):
+        return price
+    return Decimal("0.00")

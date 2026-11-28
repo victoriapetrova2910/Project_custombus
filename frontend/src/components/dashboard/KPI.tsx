@@ -12,7 +12,7 @@ const percent = new Intl.NumberFormat("ru-RU", {
   maximumFractionDigits: 1,
 });
 
-export default function KPI({ data }: { data: KPIData }) {
+export default function KPI({ data, demoCount }: { data: KPIData; demoCount: number }) {
   function share(value: number) {
     return data.totalPreorders > 0
       ? `${percent.format(value / data.totalPreorders)} от предзаказов`
@@ -20,11 +20,12 @@ export default function KPI({ data }: { data: KPIData }) {
   }
 
   const metrics = [
-    ["Предзаказы", number.format(data.totalPreorders), "Всего оформлено"],
-    ["Выполнено", number.format(data.completedTrips), share(data.completedTrips)],
+    ["Предзаказы на рейсы", number.format(data.totalPreorders), "За выбранную дату"],
+    ["Демозаказы", number.format(demoCount), "В этом браузере"],
+    ["Выполнено", number.format(data.completedTrips), "Рейсов за смену"],
     ["Отмены", number.format(data.cancelledTrips), share(data.cancelledTrips)],
     ["Неявки", number.format(data.noShowCount), share(data.noShowCount)],
-    ["Загрузка мест", percent.format(data.avgFleetLoad / 100), "Средняя по парку"],
+    ["Загрузка мест", percent.format(data.avgFleetLoad / 100), "По завершённым рейсам"],
   ];
 
   return (

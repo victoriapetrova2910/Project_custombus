@@ -17,7 +17,7 @@ export default function LoadChart({ zones }: LoadChartProps) {
       <div className="chart-header">
         <div>
           <h3>Загрузка транспорта по зонам</h3>
-          <p>Сравнение плановой и фактической утилизации вместимости микроавтобусов</p>
+          <p>Брони на рейсы и отмеченные посадки</p>
         </div>
         <div className="chart-legend">
           <span className="legend-item">
@@ -29,6 +29,7 @@ export default function LoadChart({ zones }: LoadChartProps) {
         </div>
       </div>
 
+      {!zones.length && <p className="shift-chart-empty">На выбранную дату рейсов нет.</p>}
       <div className="zones-load-list">
         {zones.map((zone) => (
           <div key={zone.zone} className="zone-load-row">

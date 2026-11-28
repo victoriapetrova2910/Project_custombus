@@ -1,14 +1,18 @@
+import { readToken } from "../account/demoProfiles";
 import type { StopShort } from "./stops";
 
 /** API поиска запланированных поездок. */
 
 // Параметры поиска предзаказа
+export type TripTimeMode = "departure" | "arrival";
+
 export type TripSearchRequest = {
   from_stop_id: number;
   to_stop_id: number;
   date: string;
   time: string;
   seats_count: number;
+  time_mode?: TripTimeMode;
   time_window_minutes?: number;
 };
 
@@ -28,7 +32,8 @@ export type TripSearchItem = {
 
 // Ответ backend
 export type TripSearchResponse = {
-  requested_departure: string;
+  requested_departure: string | null;
+  requested_arrival: string | null;
   seats_count: number;
   total: number;
   items: TripSearchItem[];
@@ -83,7 +88,7 @@ export async function searchScheduledTrips(
 export type TripRoute = { tripId: number; fromStopId: number; toStopId: number };
 
 export async function getTripRoute(route: TripRoute, signal: AbortSignal): Promise<StopShort[]> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/trips/${route.tripId}`, { signal });
+  const response = await fetch(`${API_BASE_URL}/api/v1/trips/${route.tripId}`, { signal, headers: readToken() ? { Authorization: "Bearer " + readToken() } : {} });
   if (!response.ok) throw new Error("Не удалось загрузить маршрут рейса.");
 
   const { stops } = (await response.json()) as { stops: { sequence: number; stop: StopShort }[] };

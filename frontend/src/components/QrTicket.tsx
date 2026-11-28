@@ -4,10 +4,11 @@ import type { Preorder } from "../api/preorders";
 
 export default function QrTicket({ order }: { order: Preorder }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const code = order.demo_ticket_code;
+  const code = order.ticket_code ?? order.demo_ticket_code;
 
   if (order.status !== "confirmed" || !code) return null;
-  if (order.demo_boarded_at) {
+  if (order.no_show_at) return <p className="qr-ticket">По этому заказу отмечена неявка.</p>;
+  if (order.boarded_at || order.demo_boarded_at) {
     return <p className="qr-ticket">Посадка по этому билету уже отмечена.</p>;
   }
 
@@ -21,7 +22,7 @@ export default function QrTicket({ order }: { order: Preorder }) {
   }
 
   return (
-    <section className="qr-ticket" aria-label="Демонстрационный билет">
+    <section className="qr-ticket" aria-label="Билет на поездку">
       <strong>QR-билет · Мест в заказе — {order.seats_count}</strong>
       <p>Покажите QR при посадке. Один код на весь заказ.</p>
       <QRCodeCanvas

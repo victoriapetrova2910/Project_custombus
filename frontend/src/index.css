@@ -3368,33 +3368,61 @@ a {
   cursor: pointer;
 }
 
-.map-area-legend {
+.booking-time-mode {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.booking-time-mode legend {
+  margin-bottom: 6px;
+  color: #526784;
+  font-size: 13px;
+}
+
+.dispatcher-page .trip-action { white-space: nowrap; }
+
+.shift-dashboard .shift-updated {
+  margin: 0 0 14px;
+  color: #526784;
+  font-size: .875rem;
+}
+
+.shift-chart-empty {
+  margin: 0;
+  padding: 22px 14px;
+  border-radius: 12px;
+  background: #f5f7fb;
+  color: #526784;
+}
+
+.dispatcher-page .shift-demand-bars {
   display: grid;
-  flex-basis: 100%;
-  gap: 4px;
-  border-top: 1px solid #dce5f1;
-  padding: 6px 9px;
-  color: #273a51;
-  font-size: 0.75rem;
-  pointer-events: none;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 3px;
 }
 
-.map-area-legend span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.dispatcher-page .shift-demand-bars .demand-bar-col {
+  min-width: 0;
 }
 
-.map-area-legend i {
-  width: 14px;
-  height: 7px;
-  flex: 0 0 14px;
-  border: 1px solid #087a59;
-  border-radius: 2px;
-  background: #bde4d8;
+.shift-demand-bars .demand-bar-track {
+  flex-direction: column-reverse;
+  align-items: stretch;
 }
 
-.map-area-legend span + span i {
-  border: 1px dashed #64748b;
-  background: #e2e8f0;
+.shift-color-server { background: #285db6; }
+.shift-color-demo { background: #ffce39; }
+
+/* На узких экранах вкладки истории прокручиваются внутри страницы. */
+.trips-tabs { max-width: 100%; overflow-x: auto; box-sizing: border-box; }
+.trips-tabs .tab-btn { flex-shrink: 0; }
+.my-trips-container, .trip-order-card, .account-card { min-width: 0; }
+.qr-ticket code { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .my-trips-header { flex-wrap: wrap; }
+  .account-actions { flex-wrap: wrap; }
+  .modal-dialog .detail-row { gap: 12px; }
+  .modal-dialog .detail-row strong { overflow-wrap: anywhere; }
 }

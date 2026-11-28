@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { boardDemoTicket } from "../account/demoOrders";
+import { requestBookingApi, type Preorder } from "../api/preorders";
 
 type Result = { ok: boolean; text: string };
 
@@ -51,7 +51,9 @@ export default function BoardingCheck() {
       const code = text || (file instanceof File && file.size ? await readQr(file) : "");
       if (!code) throw new Error("Загрузите QR-билет или введите код под ним.");
 
-      const order = boardDemoTicket(code);
+      const order = await requestBookingApi<Preorder>("/dispatcher/tickets/board", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }),
+      });
       setResult({
         ok: true,
         text: `Посадка отмечена. Заказ №${order.id} · Мест — ${order.seats_count} · ${order.departure_point} → ${order.destination_point}`,
@@ -73,7 +75,7 @@ export default function BoardingCheck() {
         <div className="table-card__header">
           <div>
             <h2>Посадка по QR-билету</h2>
-            <p>Демо-проверка работает с билетами, купленными в этом браузере.</p>
+            <p>Сервер проверяет оплату и отмечает посадку. Начните рейс перед проверкой билетов.</p>
           </div>
         </div>
         <form className="boarding-form" onSubmit={submit}>

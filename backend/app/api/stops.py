@@ -64,7 +64,7 @@ def list_stops(
 def get_stop(stop_id: int, db: Session = Depends(get_db)):
     stop = stops_service.get_stop(db, stop_id)
 
-    if stop is None:
+    if stop is None or stop.id < 0:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Остановка не найдена",

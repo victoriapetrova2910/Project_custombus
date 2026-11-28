@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { processBookingPayment } from "../api/payments";
 import type { Preorder } from "../api/preorders";
 import { updateDemoOrder } from "../account/demoOrders";
 
@@ -6,6 +7,7 @@ type PaymentFormProps = {
   userId: number;
   preorderId: number;
   amount: number;
+  server?: boolean;
   onSuccess: (order: Preorder) => void;
   onCancel?: () => void;
 };
@@ -14,37 +16,45 @@ export default function PaymentForm({
   userId,
   preorderId,
   amount,
+  server,
   onSuccess,
   onCancel,
 }: PaymentFormProps) {
   const [simulateFailure, setSimulateFailure] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const formattedAmount = `${amount.toLocaleString("ru-RU")} ₽`;
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
 
-    if (simulateFailure) {
+    if (busy) return;
+    if (!server && simulateFailure) {
       setError("Сымитирован отказ банка. Заказ остался в ожидании оплаты.");
       return;
     }
 
+    setBusy(true);
     try {
-      onSuccess(updateDemoOrder(userId, preorderId, "pay"));
+      onSuccess(server
+        ? await processBookingPayment(preorderId, simulateFailure)
+        : updateDemoOrder(userId, preorderId, "pay"));
     } catch (cause) {
       setError(
         cause instanceof Error
           ? cause.message
           : "Не удалось провести тестовую оплату."
       );
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
     <div className="payment-card payment-card--demo">
       <div className="payment-card__title">
-        <span className="eyebrow">Демо-заказ #{preorderId}</span>
+        <span className="eyebrow">{server ? "Предзаказ" : "Демо-заказ"} #{preorderId}</span>
         <h3>Тестовая оплата</h3>
         <p>Деньги не списываются. Реквизиты карты не нужны.</p>
       </div>
@@ -106,7 +116,7 @@ export default function PaymentForm({
               Закрыть
             </button>
           )}
-          <button type="submit" className="btn btn--primary">
+          <button type="submit" className="btn btn--primary" disabled={busy}>
             Оплатить {formattedAmount}
           </button>
         </div>

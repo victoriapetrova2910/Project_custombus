@@ -2,7 +2,8 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { FeatureCollection, LineString, Point } from "geojson";
 import { LngLat, LngLatBounds, Map as MapLibreMap, Marker, NavigationControl, Popup, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
 
-import { coverage, isPointWithinCoverage, isWithinCoverage, referenceAreas } from "../mapCoverage";
+import { coverage, isPointWithinCoverage, isWithinCoverage } from "../mapCoverage";
+import { getDrivingRoute } from "../api/driveTime";
 import { lookupMapAddress } from "../api/mapAddress";
 import { listServiceStops, type ServiceStop, type StopShort } from "../api/stops";
 import { getTripRoute, type TripRoute } from "../api/trips";
@@ -36,7 +37,7 @@ type JourneyPoint = Pick<MapPoint, "latitude" | "longitude" | "label">;
 type MapJourney = { start: JourneyPoint; end: JourneyPoint; geometry?: LineString };
 
 type AreaId = keyof typeof AREAS;
-type RouteResult = { route: TripRoute; stops: StopShort[]; error?: string };
+type RouteResult = { route: TripRoute; stops: StopShort[]; geometry?: LineString; error?: string };
 
 const areaIds = Object.keys(AREAS) as AreaId[];
 type PickDraft = {
@@ -51,12 +52,6 @@ const zones: FeatureCollection = {
     type: "Feature",
     geometry: coverage[id].geometry,
     properties: { color: AREAS[id].color },
-  })),
-};
-const referenceZones: FeatureCollection = {
-  type: "FeatureCollection",
-  features: referenceAreas.map(({ geometry }) => ({
-    type: "Feature", geometry, properties: {},
   })),
 };
 const empty: FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -99,16 +94,6 @@ function addMapLayers(map: MapLibreMap) {
     }
   }
 
-  map.addSource("reference-areas", { type: "geojson", data: referenceZones });
-  map.addLayer({
-    id: "reference-area-fill", type: "fill", source: "reference-areas",
-    paint: { "fill-color": "#64748b", "fill-opacity": 0.10 },
-  });
-  map.addLayer({
-    id: "reference-area-outline", type: "line", source: "reference-areas",
-    paint: { "line-color": "#64748b", "line-width": 1.5, "line-dasharray": [2, 2] },
-  });
-
   map.addSource("areas", { type: "geojson", data: zones });
   map.addLayer({
     id: "area-fill", type: "fill", source: "areas",
@@ -134,8 +119,14 @@ function addMapLayers(map: MapLibreMap) {
   map.addSource("trip-route", { type: "geojson", data: empty });
   map.addLayer({
     id: "trip-line", type: "line", source: "trip-route",
-    filter: ["==", ["geometry-type"], "LineString"],
+    filter: ["all", ["==", ["geometry-type"], "LineString"], ["!", ["has", "road"]]],
     paint: { "line-color": "#172a80", "line-width": 4, "line-dasharray": [2, 1] },
+  });
+  map.addLayer({
+    id: "trip-road", type: "line", source: "trip-route",
+    filter: ["all", ["==", ["geometry-type"], "LineString"], ["has", "road"]],
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#285db6", "line-width": 5 },
   });
   map.addLayer({
     id: "trip-stops", type: "circle", source: "trip-route",
@@ -148,14 +139,14 @@ function addMapLayers(map: MapLibreMap) {
   });
 }
 
-function routeFeatures(stops: StopShort[]): FeatureCollection<LineString | Point> {
+function routeFeatures(stops: StopShort[], geometry?: LineString): FeatureCollection<LineString | Point> {
   const points = mapPoints(stops).features;
   return {
     type: "FeatureCollection",
     features: [
       {
-        type: "Feature", properties: {},
-        geometry: { type: "LineString", coordinates: stops.map(coordinate) },
+        type: "Feature", properties: geometry ? { road: true } : {},
+        geometry: geometry ?? { type: "LineString", coordinates: stops.map(coordinate) },
       },
       ...points.map((point, index) => ({
         ...point,
@@ -163,18 +154,16 @@ function routeFeatures(stops: StopShort[]): FeatureCollection<LineString | Point
           ...point.properties,
           role: index === 0 ? "start" : index === points.length - 1 ? "end" : "middle",
         },
-      })).filter((point) => {
-        const [longitude, latitude] = point.geometry.coordinates;
-        return isWithinCoverage(longitude, latitude);
-      }),
+      })),
     ],
   };
 }
 
 export default function ServiceMap({
-  route, journey, picker, onCancelPick,
+  route, journey, picker, onCancelPick, embedded = false,
 }: {
   route?: TripRoute;
+  embedded?: boolean;
   journey?: MapJourney;
   picker?: MapPicker;
   onCancelPick?: () => void;
@@ -183,7 +172,7 @@ export default function ServiceMap({
   const mapRef = useRef<MapLibreMap | null>(null);
   const [area, setArea] = useState<AreaId>("nao");
   const [ready, setReady] = useState(false);
-  const [stops, setStops] = useState<StopShort[]>([]);
+  const [stops, setStops] = useState<ServiceStop[]>([]);
   const [catalog, setCatalog] = useState<ServiceStop[]>([]);
   const [view, setView] = useState<{ center: ReturnType<MapLibreMap["getCenter"]>; zoom: number }>();
   const serviceStopIds = useMemo(() => new Set(stops.map((stop) => stop.id)), [stops]);
@@ -281,7 +270,7 @@ export default function ServiceMap({
   useEffect(() => {
     const controller = new AbortController();
     listServiceStops(controller.signal, "map").then(
-      (items) => { if (!controller.signal.aborted) setStops(items.filter(isPointWithinCoverage)); },
+      (items) => { if (!controller.signal.aborted) setStops(items); },
       () => { if (!controller.signal.aborted) setStopsError(true); },
     );
     return () => controller.abort();
@@ -314,7 +303,7 @@ export default function ServiceMap({
     popup.remove();
     addressRequest.current?.abort();
     const { id: stopId, name: label, latitude, longitude } = stop;
-    if (!isWithinCoverage(longitude, latitude)) {
+    if (!serviceStopIds.has(stopId) && !isWithinCoverage(longitude, latitude)) {
       setDraft({ picker, error: "Эта остановка вне зоны обслуживания." });
       return;
     }
@@ -384,7 +373,19 @@ export default function ServiceMap({
     if (!route) return;
     const controller = new AbortController();
     getTripRoute(route, controller.signal).then(
-      (items) => { if (!controller.signal.aborted) setRouteResult({ route, stops: items }); },
+      async (items) => {
+        if (controller.signal.aborted) return;
+        setRouteResult({ route, stops: items });
+        if (!embedded) return;
+        const routeKey = items.map(({ latitude, longitude }) => [latitude, longitude].join(",")).join(";");
+        const driving = await getDrivingRoute(routeKey, controller.signal);
+        if (controller.signal.aborted) return;
+        const geometry = driving.state === "found" ? driving.geometry : undefined;
+        setRouteResult({
+          route, stops: items, geometry,
+          error: geometry ? undefined : "Дорожный маршрут недоступен. Пунктир показывает порядок остановок.",
+        });
+      },
       () => {
         if (!controller.signal.aborted) {
           setRouteResult({ route, stops: [], error: "Не удалось показать схему рейса." });
@@ -392,22 +393,23 @@ export default function ServiceMap({
       },
     );
     return () => controller.abort();
-  }, [route]);
+  }, [route, embedded]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
     const routeStops = result?.stops ?? [];
-    map.getSource<GeoJSONSource>("trip-route")?.setData(routeStops.length ? routeFeatures(routeStops) : empty);
+    map.getSource<GeoJSONSource>("trip-route")?.setData(routeStops.length ? routeFeatures(routeStops, result?.geometry) : empty);
     if (!routeStops.length) return;
     const bounds = new LngLatBounds();
     for (const stop of routeStops) bounds.extend(coordinate(stop));
+    for (const [lon, lat] of result?.geometry?.coordinates ?? []) bounds.extend([lon, lat]);
     const canvas = map.getContainer();
-    const padding = canvas.clientWidth >= 860
+    const padding = embedded ? 36 : canvas.clientWidth >= 860
       ? { top: 125, bottom: 62, left: 448, right: 48 }
       : { top: 160, bottom: Math.round(canvas.clientHeight * 0.32), left: 38, right: 38 };
     map.fitBounds(bounds, { padding, maxZoom: 15, duration: 650 });
-  }, [ready, result]);
+  }, [ready, result, embedded]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -424,7 +426,7 @@ export default function ServiceMap({
     if (!picker || !map) return;
     addressRequest.current?.abort();
     map.easeTo({ center: coordinate(point), zoom: Math.max(16, map.getZoom()), duration: 450 });
-    if (!isPointWithinCoverage(point)) {
+    if (!(stopId !== undefined && serviceStopIds.has(stopId)) && !isPointWithinCoverage(point)) {
       setDraft({ picker, error: "Здесь сервис не работает. Выберите точку в выделенной зоне." });
       return;
     }
@@ -433,7 +435,7 @@ export default function ServiceMap({
 
   function confirmPoint() {
     if (!picker || !pickedPoint || !pickedPoint.label.trim()) return;
-    if (!isPointWithinCoverage(pickedPoint)) return;
+    if (!(pickedPoint.stopId !== undefined && serviceStopIds.has(pickedPoint.stopId)) && !isPointWithinCoverage(pickedPoint)) return;
     picker.onSelect({ ...pickedPoint, label: pickedPoint.label.trim() });
   }
 
@@ -444,9 +446,9 @@ export default function ServiceMap({
   }
 
   return (
-    <div className="service-map">
+    <div className={embedded ? "service-map service-map--embedded" : "service-map"}>
       <div ref={containerRef} className={picker ? "service-map__canvas service-map__canvas--picking" : "service-map__canvas"} aria-label="Карта сервиса «По пути»" />
-      <div className="map-area-switch" role="group" aria-label="Зоны обслуживания">
+      <div className="map-area-switch" role="group" aria-label="Зоны обслуживания" hidden={embedded}>
         {areaIds.map((id) => (
           <button
             key={id}
@@ -459,12 +461,6 @@ export default function ServiceMap({
             {AREAS[id].label}
           </button>
         ))}
-        {!picker && !journey && !route && (
-          <div className="map-area-legend" aria-label="Границы на карте">
-            <span><i /> Проектная зона обслуживания</span>
-            <span><i /> Справочная территория вне цветного контура</span>
-          </div>
-        )}
       </div>
       {picker && (
         <div className="map-picker" aria-label="Выбор точки на карте">
@@ -478,6 +474,7 @@ export default function ServiceMap({
           {ready && (
             <StopDirectory
               key={picker.field}
+              primaryStopIds={serviceStopIds}
               center={{ latitude: view?.center.lat ?? AREAS[area].center[1], longitude: view?.center.lng ?? AREAS[area].center[0] }}
               onLocate={focusDirectoryPoint}
             />
@@ -512,7 +509,12 @@ export default function ServiceMap({
           )}
         </div>
       )}
-      <div className="map-label" role="status" hidden={Boolean(picker || journey)}>
+      {embedded && route && !result?.geometry && (
+        <div className="map-label console-map-status" role="status">
+          {result?.error ?? "Загружаем маршрут по дорогам…"}
+        </div>
+      )}
+      <div className="map-label" role="status" hidden={Boolean(picker || journey || embedded)}>
         <span><i className="map-label__dot" />{stopsError ? "Остановки недоступны" : "Остановки «По пути»"}</span>
         {!route && (
           <span>{showNearbyStops

@@ -5,6 +5,10 @@ import type { ServiceStop } from "../api/stops";
 import type { MapPoint } from "./ServiceMap";
 
 type Match = Omit<MapPoint, "isAddress" | "stopId">;
+function normalizeStopQuery(value: string) {
+  return value.toLocaleLowerCase("ru").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
 type Lookup = { query: string; items: Match[]; error?: string };
 
 export default function StopSelect({ label, value, selected, stops, onEdit, onSelect }: {
@@ -22,14 +26,13 @@ export default function StopSelect({ label, value, selected, stops, onEdit, onSe
   const query = value.trim();
   const searching = open && !selected && query.length >= 1;
   const result = lookup?.query === query ? lookup : undefined;
-  const prefix = query.toLocaleLowerCase("ru");
-  const matchingStops = searching ? stops.filter((stop) =>
-    (" " + stop.name.toLocaleLowerCase("ru")).includes(" " + prefix) &&
-    isWithinCoverage(stop.longitude, stop.latitude)
+  const prefix = normalizeStopQuery(query);
+  const matchingStops = searching && prefix ? stops.filter((stop) =>
+    (" " + normalizeStopQuery(stop.name)).includes(" " + prefix)
   ).slice(0, 5) : [];
   const matches: MapPoint[] = [
-    ...(searching ? (result?.items ?? []).map((item) => ({ ...item, isAddress: true })) : []),
     ...matchingStops.map((stop) => ({ ...stop, label: stop.name, stopId: stop.id, isAddress: false })),
+    ...(searching ? (result?.items ?? []).map((item) => ({ ...item, isAddress: true })) : []),
   ];
 
   useEffect(() => {
@@ -93,7 +96,7 @@ export default function StopSelect({ label, value, selected, stops, onEdit, onSe
               : Math.max(0, index - 1));
           } else if (event.key === "Enter" && !selected) {
             event.preventDefault();
-            const match = matches[highlight];
+            const match = matches[Math.max(0, highlight)];
             if (match) choose(match);
           }
         }}

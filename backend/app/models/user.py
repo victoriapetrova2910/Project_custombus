@@ -32,6 +32,11 @@ class User(Base):
         server_default=true(),
     )
 
+    consent_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    consent_version: Mapped[Optional[str]] = mapped_column(String(32))
+
+    role: Mapped[str] = mapped_column(String(20), server_default="passenger")
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,

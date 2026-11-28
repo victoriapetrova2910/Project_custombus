@@ -16,10 +16,13 @@ export default function CancellationChart({ categories }: CancellationChartProps
       <div className="chart-header">
         <div>
           <h3>Отмены предзаказов</h3>
-          <p>Распределение отмен по времени до отправления рейса</p>
+          <p>Распределение по результату возврата</p>
         </div>
       </div>
 
+      {!categories.some((category) => category.count > 0) ? (
+        <p className="shift-chart-empty">За выбранную смену отмен пока нет.</p>
+      ) : <>
       <div className="cancellation-progress-stacked">
         {categories.map((cat) => (
           <div
@@ -51,6 +54,7 @@ export default function CancellationChart({ categories }: CancellationChartProps
           </div>
         ))}
       </div>
+      </>}
     </div>
   );
 }

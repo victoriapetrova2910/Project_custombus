@@ -122,7 +122,7 @@ def list_stops(
     offset: int = 0,
     catalog_query: bool = False,
 ):
-    conditions = []
+    conditions = [Stop.id > 0]
 
     if q:
         pattern = "%" + q.strip().replace("%", r"\%").replace("_", r"\_") + "%"

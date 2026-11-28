@@ -1,13 +1,14 @@
-import { createContext, useContext } from "react";
+import { useCallback } from "react";
 import type { DemoProfile } from "./demoProfiles";
-
-export const DemoAccountContext = createContext<{
-  profile: DemoProfile | null;
-  setProfile: (profile: DemoProfile | null) => void;
-} | null>(null);
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { profileChanged, selectProfile } from "../store/authSlice";
 
 export function useDemoAccount() {
-  const account = useContext(DemoAccountContext);
-  if (!account) throw new Error("Отсутствует DemoAccountProvider");
-  return account;
+  const dispatch = useAppDispatch();
+  const profile = useAppSelector(selectProfile);
+  const setProfile = useCallback((next: DemoProfile | null) => {
+    dispatch(profileChanged(next));
+  }, [dispatch]);
+
+  return { profile, setProfile };
 }

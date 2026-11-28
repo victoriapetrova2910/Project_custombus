@@ -2,9 +2,12 @@ from datetime import date
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
+from app.models import Preorder, Trip, User
 
 from app.database import get_db
+from app.services.auth import optional_user, require_staff
 from app.schemas.trip import (
     TripCreate,
     TripDetailResponse,
@@ -18,7 +21,7 @@ router = APIRouter(prefix="/api/v1/trips", tags=["Рейсы"])
 search_router = APIRouter(prefix="/api/v1/preorders", tags=["Бронирования"])
 
 
-@router.post("", response_model=TripResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=TripResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_staff)])
 def create_trip(trip_data: TripCreate, db: Session = Depends(get_db)):
     try:
         return trip_service.create_trip(db, trip_data)
@@ -47,7 +50,14 @@ def list_trips(
 
 
 @router.get("/{trip_id}", response_model=TripDetailResponse)
-def get_trip(trip_id: int, db: Session = Depends(get_db)):
+def get_trip(trip_id: int, db: Session = Depends(get_db), user: User | None = Depends(optional_user)):
+    stored = db.get(Trip, trip_id)
+    if stored is not None and stored.generated_from_requests:
+        if user is None:
+            raise HTTPException(401, "Войдите в аккаунт для просмотра маршрута")
+        owner = db.scalar(select(Preorder.id).where(Preorder.trip_id == trip_id, Preorder.user_id == user.id).limit(1))
+        if owner is None and user.role not in ("admin", "dispatcher"):
+            raise HTTPException(403, "Этот маршрут доступен его пассажирам и диспетчеру")
     trip = trip_service.get_trip_detail(db, trip_id)
     if trip is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Рейс не найден")

@@ -1,52 +1,43 @@
 export type DemandPoint = {
-  hour: string; // e.g. "07:00"
-  demand: number; // bookings count
-  isPeak?: boolean;
+  hour: string;
+  demand: number;
+  demo?: number;
 };
 
-type DemandChartProps = {
-  data: DemandPoint[];
-};
-
-export default function DemandChart({ data }: DemandChartProps) {
-  const maxDemand = Math.max(...data.map((d) => d.demand), 1);
-
+export default function DemandChart({ data }: { data: DemandPoint[] }) {
+  const maxDemand = Math.max(...data.map((item) => item.demand + (item.demo ?? 0)), 1);
+  const hasOrders = data.some((item) => item.demand || item.demo);
   return (
     <div className="dashboard-chart-card">
       <div className="chart-header">
         <div>
-          <h3>Почасовой спрос</h3>
-          <p>Распределение заказов пассажиров по времени суток</p>
+          <h3>Заказы по времени посадки</h3>
+          <p>Ожидающие оплаты и подтверждённые заказы за выбранную дату</p>
         </div>
         <div className="chart-legend">
-          <span className="legend-item">
-            <span className="legend-color legend-color--peak" /> Пиковые часы
-          </span>
-          <span className="legend-item">
-            <span className="legend-color legend-color--standard" /> Стандартные часы
-          </span>
+          <span className="legend-item"><span className="legend-color shift-color-server" /> На рейсы</span>
+          <span className="legend-item"><span className="legend-color shift-color-demo" /> Демо в этом браузере</span>
         </div>
       </div>
-
-      <div className="demand-bars-container">
-        {data.map((item) => {
-          const heightPercent = Math.round((item.demand / maxDemand) * 100);
-          return (
-            <div key={item.hour} className="demand-bar-col">
-              <span className="demand-bar-val">{item.demand}</span>
-              <div className="demand-bar-track">
-                <div
-                  className={`demand-bar-fill ${
-                    item.isPeak ? "demand-bar-fill--peak" : ""
-                  }`}
-                  style={{ height: `${heightPercent}%` }}
-                />
+      {hasOrders ? (
+        <div className="demand-bars-container shift-demand-bars" aria-label="Количество заказов по часам">
+          {data.map((item, index) => {
+            const demo = item.demo ?? 0;
+            const count = item.demand + demo;
+            const caption = item.hour + " · На рейсы: " + item.demand + ", демо: " + demo;
+            return (
+              <div key={item.hour} className="demand-bar-col" title={caption} aria-label={caption}>
+                <span className="demand-bar-val">{count || ""}</span>
+                <div className="demand-bar-track">
+                  <div className="shift-color-server" style={{ height: item.demand / maxDemand * 100 + "%" }} />
+                  <div className="shift-color-demo" style={{ height: demo / maxDemand * 100 + "%" }} />
+                </div>
+                <span className="demand-bar-label">{index % 3 === 0 ? item.hour : ""}</span>
               </div>
-              <span className="demand-bar-label">{item.hour}</span>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      ) : <p className="shift-chart-empty">На выбранную дату активных заказов пока нет.</p>}
     </div>
   );
 }

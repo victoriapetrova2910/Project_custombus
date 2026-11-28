@@ -3,6 +3,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { listServiceStops, type ServiceStop } from "../api/stops";
+import type { TripTimeMode } from "../api/trips";
+import { isPointWithinCoverage } from "../mapCoverage";
 
 import StopSelect from "./StopSelect";
 import type { MapPicker, MapPoint } from "./ServiceMap";
@@ -35,6 +37,7 @@ export default function SearchForm({
 }) {
   const navigate = useNavigate();
 
+  const [timeMode, setTimeMode] = useState<TripTimeMode>("departure");
   const [mode, setMode] = useState<SearchMode>("now");
   const [mapPoints, setMapPoints] = useState<Partial<Record<MapPicker["field"], MapPoint>>>({});
   const [addressText, setAddressText] = useState({ from: "", to: "" });
@@ -53,8 +56,14 @@ export default function SearchForm({
   useEffect(() => {
     if (addressStops) return;
     const controller = new AbortController();
-    listServiceStops(controller.signal).then(
-      (stops) => { if (!controller.signal.aborted) setAddressStops(stops); },
+    Promise.all([listServiceStops(controller.signal), listServiceStops(controller.signal, "map")]).then(
+      ([stops, primary]) => {
+        if (controller.signal.aborted) return;
+        const primaryIds = new Set(primary.map((stop) => stop.id));
+        setAddressStops([...primary, ...stops.filter((stop) =>
+          !primaryIds.has(stop.id) && isPointWithinCoverage(stop)
+        )]);
+      },
       () => { if (!controller.signal.aborted) setAddressStopsFailed(true); },
     );
     return () => controller.abort();
@@ -141,10 +150,7 @@ export default function SearchForm({
           : "Подождите, проверяем остановки из расписания.");
         return;
       }
-      const fixedStops = [mapPoints.from, mapPoints.to].every((point) =>
-        !point?.isAddress && scheduledStops.some((stop) => stop.id === point?.stopId)
-      );
-      if (!fixedStops) params.set("flex", "1");
+      params.set("flex", "1");
 
       const fields = new FormData(event.currentTarget);
       const date = String(fields.get("date") ?? "");
@@ -168,7 +174,7 @@ export default function SearchForm({
         return;
       }
 
-      if (minutesUntil > 48 * 60) {
+      if (timeMode === "departure" && minutesUntil > 48 * 60) {
         setError("Предзаказ доступен максимум за 48 часов.");
         return;
       }
@@ -180,6 +186,7 @@ export default function SearchForm({
 
       params.set("date", date);
       params.set("time", time);
+      params.set("time_mode", timeMode);
     }
 
     for (const field of ["from", "to"] as const) {
@@ -291,6 +298,21 @@ export default function SearchForm({
         )}
 
         {scheduled && (
+          <fieldset className="booking-time-mode">
+            <legend>Время поездки</legend>
+            <div className="mode-switch">
+              <button type="button" className={timeMode === "departure" ? "selected" : ""}
+                aria-pressed={timeMode === "departure"} onClick={() => setTimeMode("departure")}>
+                Отправиться в
+              </button>
+              <button type="button" className={timeMode === "arrival" ? "selected" : ""}
+                aria-pressed={timeMode === "arrival"} onClick={() => setTimeMode("arrival")}>
+                Прибыть к
+              </button>
+            </div>
+          </fieldset>
+        )}
+        {scheduled && (
           <div className="date-time-fields">
             <label className="form-field">
               <span>Дата поездки</span>
@@ -302,7 +324,7 @@ export default function SearchForm({
             </label>
 
             <label className="form-field">
-              <span>Время поездки</span>
+              <span>{timeMode === "arrival" ? "Время прибытия" : "Время отправления"}</span>
 
               <input
                 type="time"
@@ -329,7 +351,7 @@ export default function SearchForm({
         <p className="mode-hint">
           {mode === "now"
             ? "Поиск ближайшей доступной поездки."
-            : "Выберите точки на карте и укажите московское время отправления от 30 минут до 48 часов вперёд."}
+            : "Укажите московское время. Посадка доступна за 30 минут — 48 часов до поездки."}
         </p>
 
         {error && (
@@ -352,7 +374,7 @@ export default function SearchForm({
       </form>
 
       {!scheduled && (
-        <p className="prototype-note">Режим «Поехать сейчас» работает на демоданных.</p>
+        <p className="prototype-note">Поиск использует тестовый автопарк проекта.</p>
       )}
     </section>
   );

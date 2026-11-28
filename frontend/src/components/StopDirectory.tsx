@@ -9,8 +9,9 @@ type AddressPoint = Coordinates & { label: string };
 type StopResult = { key: string; page?: StopPage; error?: string };
 const pageSize = 30;
 
-export default function StopDirectory({ center, onLocate }: {
+export default function StopDirectory({ center, onLocate, primaryStopIds }: {
   center: Coordinates;
+  primaryStopIds: ReadonlySet<number>;
   onLocate: (point: AddressPoint, stopId?: number) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -151,7 +152,7 @@ export default function StopDirectory({ center, onLocate }: {
                 {current.page.items.map((stop) => {
                   const unavailable = !stop.service_active
                     ? "Недоступна для бронирования"
-                    : !isWithinCoverage(stop.longitude, stop.latitude) && "Вне зоны на карте проекта";
+                    : !primaryStopIds.has(stop.id) && !isWithinCoverage(stop.longitude, stop.latitude) && "Вне зоны на карте проекта";
                   return (
                     <li key={stop.id}>
                       <button type="button" disabled={Boolean(unavailable)} onClick={() => {
